@@ -18,7 +18,7 @@ Ask questions about your database in plain English and get SQL, charts and table
 ### 1. Ask a question and generate SQL
 <img width="1425" height="682" alt="image" src="https://github.com/user-attachments/assets/c2b74086-a1c8-427d-a1b9-1e906127a07f" />
 
-![Generate SQL](generate_sql.png)
+
 
 - **Pick a database:** the header shows the engine (MySQL or ClickHouse) and the selected database (`demo_sales_db` here). The green dot and "Local AI · qwen2.5-coder:7b" show the local model is online.
 - **Describe what you need:** type a request in plain English, for example *"total sales of latest 3 years based on workshop"*. You can also use the microphone or press `Ctrl + Enter`.
