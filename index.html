@@ -1,0 +1,2128 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Analytics AI — Live SQL &amp; ClickHouse Assistant</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['Space Grotesk', 'system-ui', 'sans-serif'],
+            sans: ['Plus Jakarta Sans', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'Fira Code', 'monospace'],
+          },
+          colors: {
+            obsidian: '#08080c',
+            surface: '#111117',
+            surfaceHover: '#191922',
+            borderSubtle: '#22222f',
+            accent: '#6366f1',
+            accentHover: '#4f46e5',
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Chart.js & Lucide Icons -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style>
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+      overflow-x: hidden;
+    }
+    h1, h2, h3, .font-display {
+      font-family: 'Space Grotesk', system-ui, sans-serif;
+    }
+
+    /* Ambient Hero & Engine Page Backdrop */
+    .ambient-grid {
+      background-image:
+        radial-gradient(circle at 50% 0%, rgba(99, 102, 241, 0.16), transparent 55%),
+        radial-gradient(circle at 85% 25%, rgba(139, 92, 246, 0.1), transparent 45%),
+        linear-gradient(to right, rgba(148, 163, 184, 0.06) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(148, 163, 184, 0.06) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+    }
+
+    /* Scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    .dark ::-webkit-scrollbar-track { background: #08080c; }
+    .dark ::-webkit-scrollbar-thumb { background: #262634; border-radius: 9999px; }
+    html:not(.dark) ::-webkit-scrollbar-track { background: #f8fafc; }
+    html:not(.dark) ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+
+    /* Listening mic pulse */
+    @keyframes micPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.55); }
+      50% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); }
+    }
+    .mic-listening {
+      animation: micPulse 1.35s infinite;
+      background-color: rgba(239, 68, 68, 0.14) !important;
+      border-color: rgba(239, 68, 68, 0.55) !important;
+      color: #ef4444 !important;
+    }
+
+    .fade-in { animation: fadeIn 0.22s ease-out forwards; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-50 dark:bg-obsidian text-slate-900 dark:text-zinc-100 antialiased transition-colors duration-200 selection:bg-indigo-500/30">
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- ===================================================================== -->
+  <!-- PERSISTENT TOP NAVIGATION BAR                                         -->
+  <!-- ===================================================================== -->
+  <header class="sticky top-0 z-40 w-full backdrop-blur-md bg-white/85 dark:bg-obsidian/85 border-b border-slate-200 dark:border-borderSubtle">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <!-- Left: Brand -->
+      <button onclick="navigate('home')" class="flex items-center gap-2.5 group focus:outline-none">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white flex items-center justify-center shadow-md shadow-indigo-500/20 group-hover:scale-105 transition">
+          <i data-lucide="activity" class="w-4 h-4"></i>
+        </div>
+        <span class="font-display text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white">Analytics AI</span>
+      </button>
+
+      <!-- Right: Home, Dashboards, Sources, Add Cred, Theme Toggle -->
+      <nav class="flex items-center gap-1 sm:gap-2">
+        <button id="nav-home" onclick="navigate('home')" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition">Home</button>
+        <button id="nav-sources" onclick="navigate('sources')" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition">Drills</button>
+        <button id="nav-dashboards" onclick="navigate('dashboards')" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition">
+          Dashboards
+          <span id="nav-dash-count" class="hidden ml-1 text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-600 dark:text-indigo-300">0</span>
+        </button>
+
+        <button onclick="openCredModal()" class="ml-1 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-surface hover:bg-indigo-50 dark:hover:bg-indigo-500/10 border border-slate-200 dark:border-borderSubtle text-xs sm:text-sm font-medium text-slate-800 dark:text-zinc-200 transition">
+          <span id="nav-cred-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+          <i data-lucide="key-round" class="w-3.5 h-3.5 text-indigo-500"></i>
+          <span>Credentials</span>
+        </button>
+
+        <button onclick="toggleTheme()" title="Toggle Dark / Light Mode" class="p-2 rounded-xl bg-slate-100 dark:bg-surface hover:bg-slate-200 dark:hover:bg-surfaceHover border border-slate-200 dark:border-borderSubtle text-slate-600 dark:text-zinc-300 transition">
+          <i data-lucide="sun" class="w-4 h-4 hidden dark:block"></i>
+          <i data-lucide="moon" class="w-4 h-4 block dark:hidden"></i>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- PAGE 1: DATABASE SELECTION (MYSQL / CLICKHOUSE)                       -->
+  <!-- ===================================================================== -->
+  <section id="view-home" class="ambient-grid min-h-[calc(100vh-4rem)] flex items-center justify-center px-4 sm:px-6 py-14">
+    <div class="max-w-4xl mx-auto text-center space-y-8 fade-in w-full">
+      <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-indigo-500/10 border border-indigo-500/25 text-indigo-600 dark:text-indigo-300 text-xs font-medium">
+        <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+        <span>AI-Powered Live SQL Analytics</span>
+      </div>
+
+      <h1 class="font-display text-4xl sm:text-6xl font-bold tracking-tight text-slate-900 dark:text-white leading-[1.08]">
+        Ask in Plain English.<br />
+        <span class="bg-gradient-to-r from-indigo-500 via-violet-500 to-cyan-400 bg-clip-text text-transparent">Query Live Data Instantly.</span>
+      </h1>
+
+      <p class="text-sm sm:text-base text-slate-600 dark:text-zinc-400 max-w-xl mx-auto leading-relaxed">
+        Select your database below to load available drills, generate accurate SQL from natural language, and visualize live results.
+      </p>
+
+      <!-- Connection Error Banner on Home -->
+      <div id="home-error-box" class="hidden max-w-xl mx-auto p-3.5 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-600 dark:text-red-400 flex items-start justify-between gap-3 text-left">
+        <div class="flex items-start gap-2">
+          <i data-lucide="alert-circle" class="w-4 h-4 shrink-0 mt-0.5"></i>
+          <span id="home-error-text"></span>
+        </div>
+        <button onclick="openCredModal()" class="shrink-0 underline font-semibold">Update Credentials</button>
+      </div>
+
+      <!-- Direct Database Engine Selection (No manual URLs) -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-5 max-w-2xl mx-auto pt-2 text-left">
+        <!-- MySQL Selection -->
+        <button id="home-select-mysql" onclick="selectDatabaseEngine('mysql')" class="group bg-white/90 dark:bg-surface/90 backdrop-blur-sm border border-slate-200 dark:border-borderSubtle hover:border-indigo-500 rounded-2xl p-6 shadow-sm hover:shadow-xl hover:shadow-indigo-500/10 transition flex flex-col justify-between space-y-5 text-left">
+          <div class="flex items-center justify-between w-full">
+            <div class="w-12 h-12 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-500 flex items-center justify-center">
+              <i data-lucide="database" class="w-6 h-6"></i>
+            </div>
+            <span id="mysql-card-status" class="text-[11px] font-mono px-2.5 py-1 rounded-full bg-slate-100 dark:bg-obsidian border border-slate-200 dark:border-borderSubtle text-slate-500 dark:text-zinc-400">MySQL</span>
+          </div>
+          <div>
+            <h3 class="font-display text-xl font-bold text-slate-900 dark:text-white group-hover:text-indigo-500 transition">MySQL</h3>
+            <p class="text-xs text-slate-600 dark:text-zinc-400 mt-1.5 leading-relaxed">
+              Connect via the existing backend configuration and select a live drill to start analyzing.
+            </p>
+          </div>
+          <div class="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+            <span id="mysql-btn-label">Select MySQL</span>
+            <i data-lucide="arrow-right" class="w-3.5 h-3.5 group-hover:translate-x-0.5 transition"></i>
+          </div>
+        </button>
+
+        <!-- ClickHouse Selection -->
+        <button id="home-select-clickhouse" onclick="selectDatabaseEngine('clickhouse')" class="group bg-white/90 dark:bg-surface/90 backdrop-blur-sm border border-slate-200 dark:border-borderSubtle hover:border-amber-500 rounded-2xl p-6 shadow-sm hover:shadow-xl hover:shadow-amber-500/10 transition flex flex-col justify-between space-y-5 text-left">
+          <div class="flex items-center justify-between w-full">
+            <div class="w-12 h-12 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-500 flex items-center justify-center">
+              <i data-lucide="zap" class="w-6 h-6"></i>
+            </div>
+            <span id="ch-card-status" class="text-[11px] font-mono px-2.5 py-1 rounded-full bg-slate-100 dark:bg-obsidian border border-slate-200 dark:border-borderSubtle text-slate-500 dark:text-zinc-400">ClickHouse</span>
+          </div>
+          <div>
+            <h3 class="font-display text-xl font-bold text-slate-900 dark:text-white group-hover:text-amber-500 transition">ClickHouse</h3>
+            <p class="text-xs text-slate-600 dark:text-zinc-400 mt-1.5 leading-relaxed">
+              High-speed OLAP analytics using the existing backend connection configuration.
+            </p>
+          </div>
+          <div class="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-600 dark:text-amber-400">
+            <span id="ch-btn-label">Select ClickHouse</span>
+            <i data-lucide="arrow-right" class="w-3.5 h-3.5 group-hover:translate-x-0.5 transition"></i>
+          </div>
+        </button>
+      </div>
+
+      <div class="pt-1">
+        <button id="home-resume-btn" onclick="navigate('workspace')" class="hidden inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white dark:bg-surface border border-slate-200 dark:border-borderSubtle hover:border-indigo-500/50 text-slate-800 dark:text-zinc-200 text-xs font-medium transition">
+          <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+          <span>Resume Active Workspace</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- PAGE 2: DRILL SELECTION                                               -->
+  <!-- ===================================================================== -->
+  <section id="view-sources" class="hidden ambient-grid min-h-[calc(100vh-4rem)] px-4 sm:px-6 py-14">
+    <div class="max-w-4xl mx-auto space-y-8 fade-in">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div class="space-y-1.5">
+          <div class="flex items-center gap-2">
+            <button onclick="navigate('home')" class="inline-flex items-center gap-1 text-xs text-slate-500 dark:text-zinc-400 hover:text-indigo-500 transition">
+              <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+              Change Database
+            </button>
+            <span class="text-slate-300 dark:text-zinc-700">·</span>
+            <span id="drill-engine-pill" class="text-[11px] font-mono font-semibold px-2.5 py-0.5 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border border-indigo-500/20">MySQL</span>
+          </div>
+          <h2 class="font-display text-3xl sm:text-4xl font-bold text-slate-900 dark:text-white">Select a Drill</h2>
+          <p class="text-sm text-slate-600 dark:text-zinc-400">
+            Choose the database drill you want to analyze. Metadata discovery happens automatically in the background.
+          </p>
+        </div>
+
+        <button onclick="selectDatabaseEngine(state.engine)" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-surface hover:bg-slate-100 dark:hover:bg-surfaceHover border border-slate-200 dark:border-borderSubtle text-xs font-medium text-slate-700 dark:text-zinc-300 transition">
+          <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+          Refresh Drills
+        </button>
+      </div>
+
+      <!-- Error Banner on Drill Selection -->
+      <div id="sources-error-box" class="hidden p-3.5 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-600 dark:text-red-400 flex items-start justify-between gap-3">
+        <div class="flex items-start gap-2">
+          <i data-lucide="alert-circle" class="w-4 h-4 shrink-0 mt-0.5"></i>
+          <span id="sources-error-text"></span>
+        </div>
+        <button onclick="openCredModal()" class="shrink-0 underline font-semibold">Edit Credentials</button>
+      </div>
+
+      <!-- Available Drills Grid -->
+      <div id="drills-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+
+      <!-- Loading state during background discovery -->
+      <div id="drill-loading-banner" class="hidden p-4 rounded-2xl bg-indigo-500/10 border border-indigo-500/25 text-xs text-indigo-600 dark:text-indigo-300 flex items-center justify-center gap-2.5">
+        <i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i>
+        <span>Preparing workspace for selected drill...</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- PAGE 3: ANALYTICS WORKSPACE (REQUIREMENT -> SQL -> EXECUTE -> RESULT) -->
+  <!-- ===================================================================== -->
+  <section id="view-workspace" class="hidden max-w-7xl mx-auto px-4 sm:px-6 py-7 space-y-5 fade-in">
+    <!-- Compact Top Context Bar -->
+    <div class="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-surface border border-slate-200 dark:border-borderSubtle rounded-2xl px-4 py-3 shadow-sm">
+      <div class="flex flex-wrap items-center gap-3">
+        <span id="ws-engine-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-mono font-semibold bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border border-indigo-500/20">MySQL</span>
+        <div class="flex items-center gap-2">
+          <label for="active-db-select" class="text-xs font-medium text-slate-500 dark:text-zinc-400">Drill:</label>
+          <select id="active-db-select" onchange="onDrillSwitched()" class="bg-slate-50 dark:bg-obsidian border border-slate-200 dark:border-borderSubtle rounded-lg px-2.5 py-1 text-xs font-mono text-slate-800 dark:text-zinc-100 focus:outline-none focus:border-indigo-500"></select>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button onclick="toggleAiKeyBox()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-obsidian hover:bg-indigo-50 dark:hover:bg-indigo-500/10 border border-slate-200 dark:border-borderSubtle text-xs font-medium text-slate-700 dark:text-zinc-300 transition">
+          <span id="ollama-status-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+          <i data-lucide="cpu" class="w-3.5 h-3.5 text-indigo-500"></i>
+          <span id="ai-engine-label">Local AI (Ollama)</span>
+        </button>
+        <button onclick="navigate('sources')" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-500 dark:text-zinc-400 hover:text-indigo-500 transition">
+          <i data-lucide="repeat" class="w-3.5 h-3.5"></i>
+          <span>Change Drill</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Collapsible Local AI (Ollama) Model Selector Drawer -->
+    <div id="ai-key-drawer" class="hidden bg-white dark:bg-surface border border-indigo-500/30 rounded-2xl p-4 space-y-3 shadow-sm">
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div class="flex-1 min-w-[220px]">
+          <label for="ollama-model-select" class="block text-[11px] font-medium text-slate-500 dark:text-zinc-400 mb-1">Local Ollama Model (100% private, zero external API calls)</label>
+          <select id="ollama-model-select" onchange="saveOllamaModel()" class="w-full bg-slate-50 dark:bg-obsidian border border-slate-200 dark:border-borderSubtle rounded-lg px-3 py-2 text-xs font-mono text-slate-800 dark:text-zinc-100 focus:outline-none focus:border-indigo-500"></select>
+        </div>
+        <button onclick="refreshOllamaModels(true)" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-obsidian hover:bg-slate-200 dark:hover:bg-zinc-800 border border-slate-200 dark:border-borderSubtle text-xs font-medium text-slate-700 dark:text-zinc-300 transition">
+          <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+          Detect Models
+        </button>
+      </div>
+      <p id="ollama-help-text" class="text-[11px] text-slate-500 dark:text-zinc-400">
+        Recommended SQL model: run <code class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-obsidian font-mono">ollama pull qwen2.5-coder:7b</code> in your terminal, then click Detect Models.
+      </p>
+    </div>
+
+    <!-- Main 2-Column Workspace Grid -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <!-- Left/Center Primary Column -->
+      <div class="lg:col-span-9 space-y-5">
+        <!-- Step 1: Natural Language Requirement Prompt -->
+        <div class="bg-white dark:bg-surface border border-slate-200 dark:border-borderSubtle rounded-2xl p-5 shadow-sm space-y-3.5">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="font-display text-sm font-bold text-slate-900 dark:text-white">Describe Your Requirement</h3>
+            <span class="text-[11px] text-slate-400 dark:text-zinc-500 font-mono">Ctrl + Enter</span>
+          </div>
+
+          <div class="relative">
+            <textarea id="requirement-input" rows="3" placeholder="e.g., Show total sales by category for the top 10 items, or monthly trend of orders..." class="w-full bg-slate-50 dark:bg-obsidian border border-slate-200 dark:border-borderSubtle rounded-xl pl-3.5 pr-12 py-3 text-sm text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-indigo-500 resize-none"></textarea>
+            <button id="voice-btn" onclick="toggleVoiceInput()" title="Voice-to-Query" class="absolute right-2.5 bottom-2.5 p-2 rounded-lg bg-white dark:bg-surface hover:bg-slate-100 dark:hover:bg-surfaceHover border border-slate-200 dark:border-borderSubtle text-slate-500 dark:text-zinc-400 transition">
+              <i data-lucide="mic" class="w-4 h-4"></i>
+            </button>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <button id="analyze-btn" onclick="processRequirement()" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-md shadow-indigo-500/20 transition disabled:opacity-50">
+              <i data-lucide="wand-2" class="w-3.5 h-3.5"></i>
+              <span id="analyze-btn-text">Generate SQL</span>
+            </button>
+
+            <div id="live-suggestions-wrap" class="hidden flex flex-wrap items-center gap-1.5">
+              <span class="text-[11px] text-slate-400 dark:text-zinc-500 mr-1">Try:</span>
+              <div id="live-suggestions-list" class="flex flex-wrap gap-1.5"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Step 2: Generated SQL Review & Execute -->
+        <div class="bg-white dark:bg-surface border border-slate-200 dark:border-borderSubtle rounded-2xl p-5 shadow-sm space-y-3.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <h3 class="font-display text-sm font-bold text-slate-900 dark:text-white">Generated SQL</h3>
+              <span id="dialect-pill" class="text-[10px] font-mono px-2 py-0.5 rounded-md bg-slate-100 dark:bg-obsidian border border-slate-200 dark:border-borderSubtle text-slate-500 dark:text-zinc-400">MySQL</span>
+              <button id="sql-engine-badge" onclick="toggleAiKeyBox()" title="Click to configure Gemini API key for complex SQL" class="hidden text-[10px] font-medium px-2 py-0.5 rounded-md border transition"></button>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="copySQL()" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-obsidian hover:bg-slate-200 dark:hover:bg-zinc-800 text-xs font-medium text-slate-700 dark:text-zinc-300 transition">
+                <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                Copy
+              </button>
+              <button id="execute-btn" onclick="executeCurrentSQL()" class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow-sm transition disabled:opacity-50">
+                <i data-lucide="play" class="w-3.5 h-3.5"></i>
+                <span id="execute-btn-text">Execute Query</span>
+              </button>
+            </div>
+          </div>
+
+          <textarea id="sql-editor" rows="5" spellcheck="false" placeholder="-- Your generated SQL will appear here for review and editing..." class="w-full bg-slate-950 text-indigo-200 font-mono text-xs leading-relaxed rounded-xl p-3.5 border border-slate-800 focus:outline-none focus:border-indigo-500 resize-y"></textarea>
+
+          <div id="query-error-box" class="hidden p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-600 dark:text-red-400 flex flex-wrap items-start justify-between gap-2">
+            <div class="flex items-start gap-2 flex-1 min-w-[200px]">
+              <i data-lucide="alert-triangle" class="w-4 h-4 shrink-0 mt-0.5"></i>
+              <span id="query-error-text"></span>
+            </div>
+            <button id="fix-ai-btn" onclick="fixSqlWithLocalAI()" class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-semibold transition">
+              <i data-lucide="wrench" class="w-3 h-3"></i>
+              <span>Fix with Local AI</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Step 3: Live Results & Visualizations -->
+        <div class="bg-white dark:bg-surface border border-slate-200 dark:border-borderSubtle rounded-2xl p-5 shadow-sm space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 class="font-display text-sm font-bold text-slate-900 dark:text-white">Query Results</h3>
+              <p id="result-meta" class="text-[11px] font-mono text-slate-500 dark:text-zinc-400 mt-0.5">Ready to execute</p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <select id="cfg-chart" onchange="onChartTypeChanged()" class="bg-slate-50 dark:bg-obsidian border border-slate-200 dark:border-borderSubtle rounded-lg px-2.5 py-1.5 text-xs text-slate-700 dark:text-zinc-200 focus:outline-none focus:border-indigo-500">
+                <option value="bar">Bar Chart</option>
+                <option value="line">Line Chart</option>
+                <option value="pie">Pie Chart</option>
+                <option value="table">Table Only</option>
+              </select>
+
+              <button onclick="toggleExplainPanel()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-500/10 hover:bg-indigo-500/20 border border-indigo-500/25 text-xs font-semibold text-indigo-600 dark:text-indigo-300 transition">
+                <i data-lucide="lightbulb" class="w-3.5 h-3.5"></i>
+                Explain Result
+              </button>
+
+              <button onclick="downloadCSV()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-obsidian hover:bg-slate-200 dark:hover:bg-zinc-800 border border-slate-200 dark:border-borderSubtle text-xs font-medium text-slate-700 dark:text-zinc-300 transition">
+                <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                CSV
+              </button>
+
+              <button onclick="pinToDashboard()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition">
+                <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                Add to Dashboard
+              </button>
+            </div>
+          </div>
+
+          <!-- KPI Strip -->
+          <div id="kpi-strip" class="hidden grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+
+          <!-- Empty State -->
+          <div id="results-empty-state" class="py-12 text-center space-y-2 border border-dashed border-slate-200 dark:border-borderSubtle rounded-xl">
+            <i data-lucide="bar-chart-3" class="w-7 h-7 text-slate-400 mx-auto"></i>
+            <p class="text-xs text-slate-500 dark:text-zinc-400">Generate SQL from your requirement and click <strong>Execute Query</strong> to see live results.</p>
+          </div>
+
+          <!-- Live Output (Chart + Sortable Table) -->
+          <div id="live-output-container" class="hidden space-y-4">
+            <!-- Chart Card -->
+            <div id="chart-card" class="hidden p-4 rounded-xl bg-slate-50 dark:bg-obsidian border border-slate-200 dark:border-borderSubtle space-y-3">
+              <div class="flex flex-wrap items-center justify-end gap-2 text-[11px]">
+                <label class="text-slate-500 dark:text-zinc-400">X:</label>
+                <select id="axis-x-select" onchange="renderActiveChart()" class="bg-white dark:bg-surface border border-slate-200 dark:border-borderSubtle rounded-md px-2 py-1 text-xs font-mono"></select>
+                <label class="text-slate-500 dark:text-zinc-400 ml-2">Y:</label>
+                <select id="axis-y-select" onchange="renderActiveChart()" class="bg-white dark:bg-surface border border-slate-200 dark:border-borderSubtle rounded-md px-2 py-1 text-xs font-mono"></select>
+              </div>
+              <div class="relative w-full h-64">
+                <canvas id="live-chart-canvas"></canvas>
+              </div>
+            </div>
+
+            <!-- Table Filter & Data Table -->
+            <div class="space-y-2">
+              <div class="flex justify-end">
+                <input id="table-search-input" type="text" oninput="renderLiveTable()" placeholder="Filter rows..." class="w-full sm:w-56 bg-slate-50 dark:bg-obsidian border border-slate-200 dark:border-borderSubtle rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:border-indigo-500" />
+              </div>
+              <div class="overflow-x-auto max-h-80 border border-slate-200 dark:border-borderSubtle rounded-xl">
+                <table class="w-full text-left text-xs">
+                  <thead id="results-thead" class="sticky top-0 bg-slate-100 dark:bg-zinc-900 border-b border-slate-200 dark:border-borderSubtle text-slate-600 dark:text-zinc-300"></thead>
+                  <tbody id="results-tbody" class="divide-y divide-slate-200/70 dark:divide-borderSubtle/60 text-slate-800 dark:text-zinc-200"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- On-Demand Explain Result Panel (Hidden until clicked) -->
+          <div id="explain-panel" class="hidden p-4 rounded-xl bg-indigo-50/70 dark:bg-indigo-500/10 border border-indigo-200 dark:border-indigo-500/25 space-y-3 fade-in">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <i data-lucide="lightbulb" class="w-4 h-4 text-indigo-600 dark:text-indigo-400"></i>
+                <h4 class="font-display text-xs font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">Explain Result</h4>
+              </div>
+              <button onclick="setExplainVisibility(false)" class="text-xs text-slate-500 hover:text-slate-800 dark:hover:text-white">Hide</button>
+            </div>
+            <div id="explain-content" class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Sidebar: Recent Queries -->
+      <aside class="lg:col-span-3 bg-white dark:bg-surface border border-slate-200 dark:border-borderSubtle rounded-2xl p-4 shadow-sm space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="font-display text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">Recent Queries</h3>
+          <span class="text-[10px] font-mono text-slate-400">Last 10</span>
+        </div>
+        <div id="recent-queries-list" class="space-y-2">
+          <p class="text-xs text-slate-400 dark:text-zinc-500 py-4 text-center">Executed queries will appear here.</p>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- PAGE 4: DASHBOARDS                                                    -->
+  <!-- ===================================================================== -->
+  <section id="view-dashboards" class="hidden max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6 fade-in">
+    <div class="flex flex-wrap items-center justify-between gap-4">
+      <div>
+        <h2 class="font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">Live Dashboards</h2>
+        <p class="text-xs sm:text-sm text-slate-500 dark:text-zinc-400 mt-1">Pinned visualizations backed by your live SQL queries.</p>
+      </div>
+      <div class="flex items-center gap-2.5">
+        <button id="refresh-all-dash-btn" onclick="refreshAllDashboardWidgets()" class="hidden inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-sm transition">
+          <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+          Refresh Live Data
+        </button>
+        <button onclick="navigate('workspace')" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white dark:bg-surface hover:bg-slate-100 dark:hover:bg-surfaceHover border border-slate-200 dark:border-borderSubtle text-xs font-medium text-slate-700 dark:text-zinc-300 transition">
+          <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+          Back to Workspace
+        </button>
+      </div>
+    </div>
+
+    <div id="dashboards-empty" class="py-16 text-center space-y-3 bg-white dark:bg-surface border border-dashed border-slate-200 dark:border-borderSubtle rounded-2xl">
+      <div class="w-12 h-12 rounded-2xl bg-indigo-500/10 text-indigo-500 flex items-center justify-center mx-auto">
+        <i data-lucide="layout-dashboard" class="w-6 h-6"></i>
+      </div>
+      <h3 class="font-display text-base font-bold text-slate-900 dark:text-white">No pinned widgets yet</h3>
+      <p class="text-xs text-slate-500 dark:text-zinc-400 max-w-sm mx-auto">Execute a query in the Workspace and click "Add to Dashboard" to pin live charts and tables here.</p>
+    </div>
+
+    <div id="dashboards-grid" class="hidden grid grid-cols-1 lg:grid-cols-2 gap-5"></div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- CREDENTIALS MODAL (OPTIONAL OVERRIDE — NO MANUAL LOCALHOST URLS)      -->
+  <!-- ===================================================================== -->
+  <div id="cred-modal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-white dark:bg-surface border border-slate-200 dark:border-borderSubtle rounded-2xl shadow-2xl overflow-hidden fade-in">
+      <!-- Header -->
+      <div class="px-5 py-4 border-b border-slate-200 dark:border-borderSubtle flex items-center justify-between">
+        <div>
+          <h3 class="font-display text-base font-bold text-slate-900 dark:text-white">Connection Credentials</h3>
+          <p class="text-xs text-slate-500 dark:text-zinc-400">Uses existing backend configuration. Override login credentials if required.</p>
+        </div>
+        <button onclick="closeCredModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-zinc-800 transition">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Tabs -->
+      <div class="px-5 pt-4 flex gap-2">
+        <button id="modal-tab-mysql" onclick="switchCredTab('mysql')" class="flex-1 py-2 rounded-xl text-xs font-semibold border transition">MySQL</button>
+        <button id="modal-tab-clickhouse" onclick="switchCredTab('clickhouse')" class="flex-1 py-2 rounded-xl text-xs font-semibold border transition">ClickHouse</button>
+      </div>
+
+      <!-- Body -->
+      <div class="p-5 space-y-4">
+        <!-- MySQL Form (No manual Bridge URL input) -->
+        <div id="modal-form-mysql" class="space-y-3">
+          <div class="grid grid-cols-3 gap-2.5">
+            <div class="col-span-2">
+              <label class="block text-[11px] font-medium text-slate-500 dark:text-zinc-400 mb-1">Host</label>
+              <input id="mysql-host" type="text" value="127.0.0.1" class="w-full bg-slate-50 dark:bg-obsidian border border-slate-200 dark:border-borderSubtle rounded-lg px-3 py-2 text-xs font-mono focus:outline-none focus:border-indigo-500" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-medium text-slate-500 dark:text-zinc-400 mb-1">Port</label>
+              <input id="mysql-port" type="text" value="3306" class="w-full bg-slate-50 dark:bg-obsidian border border-slate-200 dark:border-borderSubtle rounded-lg px-3 py-2 text-xs font-mono focus:outline-none focus:border-indigo-500" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-[11px] font-medium text-slate-500 dark:text-zinc-400 mb-1">Username</label>
+              <input id="mysql-user" type="text" value="root" class="w-full bg-slate-50 dark:bg-obsidian border border-slate-200 dark:border-borderSubtle rounded-lg px-3 py-2 text-xs font-mono focus:outline-none focus:border-indigo-500" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-medium text-slate-500 dark:text-zinc-400 mb-1">Password</label>
+              <input id="mysql-pass" type="password" placeholder="MySQL password" class="w-full bg-slate-50 dark:bg-obsidian border border-slate-200 dark:border-borderSubtle rounded-lg px-3 py-2 text-xs font-mono focus:outline-none focus:border-indigo-500" />
+            </div>
+          </div>
+        </div>
+
+        <!-- ClickHouse Form (No manual endpoint URL input) -->
+        <div id="modal-form-clickhouse" class="hidden space-y-3">
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-[11px] font-medium text-slate-500 dark:text-zinc-400 mb-1">Username</label>
+              <input id="ch-user" type="text" value="default" class="w-full bg-slate-50 dark:bg-obsidian border border-slate-200 dark:border-borderSubtle rounded-lg px-3 py-2 text-xs font-mono focus:outline-none focus:border-amber-500" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-medium text-slate-500 dark:text-zinc-400 mb-1">Password</label>
+              <input id="ch-pass" type="password" placeholder="Optional" class="w-full bg-slate-50 dark:bg-obsidian border border-slate-200 dark:border-borderSubtle rounded-lg px-3 py-2 text-xs font-mono focus:outline-none focus:border-amber-500" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Modal Error Banner -->
+        <div id="modal-error-box" class="hidden p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-600 dark:text-red-400 flex items-start gap-2">
+          <i data-lucide="alert-circle" class="w-4 h-4 shrink-0 mt-0.5"></i>
+          <span id="modal-error-text"></span>
+        </div>
+
+        <!-- Modal Actions -->
+        <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-borderSubtle">
+          <button onclick="closeCredModal()" class="px-4 py-2 rounded-xl text-xs font-medium text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800 transition">Cancel</button>
+          <button id="modal-save-connect-btn" onclick="saveCredsAndConnect()" class="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-md shadow-indigo-500/20 transition disabled:opacity-50">
+            <i data-lucide="check" class="w-3.5 h-3.5"></i>
+            <span id="modal-save-text">Save &amp; Load Drills</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- APPLICATION LOGIC                                                     -->
+  <!-- ===================================================================== -->
+  <script>
+    // -----------------------------------------------------------------------
+    // 1. MULTI-PAGE APPLICATION STATE & EXISTING BACKEND CONFIG
+    // -----------------------------------------------------------------------
+    // Use same-origin relative paths when served by mysql_bridge.py on port 8000;
+    // fall back to http://127.0.0.1:8000 if opened via Live Server or file://
+    const BACKEND_BASE_URL = (window.location.protocol.startsWith('http') && window.location.port === '8000')
+      ? ''
+      : 'http://127.0.0.1:8000';
+
+    const state = {
+      currentView: 'home',        // 'home' | 'sources' (drills) | 'workspace' | 'dashboards'
+      modalTab: 'mysql',
+      engine: 'mysql',            // 'mysql' | 'clickhouse'
+      mode: 'disconnected',       // 'disconnected' | 'live'
+      cred: {
+        mysql: { host: '127.0.0.1', port: '3306', user: 'root', pass: '' },
+        clickhouse: { user: 'default', pass: '' }
+      },
+      databases: [],
+      activeDb: '',
+      schema: {},                 // Background metadata: { tableName: [{ name, type, key }] }
+      relationships: [],          // Background metadata: [{ leftTable, leftCol, rightTable, rightCol }]
+      views: [],                  // Background metadata: [viewName]
+      currentResult: null,
+      pendingExplain: null,
+      pendingRequirement: '',
+      sortState: { col: null, asc: true },
+      explainVisible: false,
+      chartInstance: null,
+      pinnedWidgets: [],
+      pinnedCharts: [],
+      history: [],
+      ollamaOnline: false,
+      ollamaModels: [],
+      ollamaModel: 'qwen2.5-coder:7b',
+      isListening: false,
+      recognition: null
+    };
+
+    // -----------------------------------------------------------------------
+    // 2. THEME & MULTI-PAGE NAVIGATION
+    // -----------------------------------------------------------------------
+    function initTheme() {
+      const saved = localStorage.getItem('analytics_ai_theme') || 'dark';
+      document.documentElement.classList.toggle('dark', saved === 'dark');
+    }
+
+    function toggleTheme() {
+      const isDark = document.documentElement.classList.toggle('dark');
+      localStorage.setItem('analytics_ai_theme', isDark ? 'dark' : 'light');
+      if (state.currentResult?.rows?.length) renderActiveChart();
+      if (state.currentView === 'dashboards' && state.pinnedWidgets.length) renderDashboardsPage();
+    }
+
+    function navigate(view) {
+      if (view === 'workspace' && (!state.activeDb || state.mode !== 'live')) {
+        showToast('Select a database and drill first.', 'info');
+        view = state.databases.length ? 'sources' : 'home';
+      }
+      if (view === 'sources' && !state.databases.length) {
+        selectDatabaseEngine(state.engine || 'mysql');
+        return;
+      }
+
+      state.currentView = view;
+      ['home', 'sources', 'workspace', 'dashboards'].forEach(v => {
+        document.getElementById(`view-${v}`).classList.toggle('hidden', v !== view);
+      });
+
+      const activeCls = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 transition';
+      const idleCls = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-surface transition';
+      document.getElementById('nav-home').className = view === 'home' ? activeCls : idleCls;
+      document.getElementById('nav-sources').className = (view === 'sources' || view === 'workspace') ? activeCls : idleCls;
+      document.getElementById('nav-dashboards').className = view === 'dashboards' ? activeCls : idleCls;
+
+      if (view === 'dashboards') renderDashboardsPage();
+      if (view === 'sources') renderDrillsGrid();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      lucide.createIcons();
+    }
+
+    function updateGlobalStatusUI() {
+      const dot = document.getElementById('nav-cred-dot');
+      const resumeBtn = document.getElementById('home-resume-btn');
+      const wsBadge = document.getElementById('ws-engine-badge');
+      const dialectPill = document.getElementById('dialect-pill');
+      const drillEnginePill = document.getElementById('drill-engine-pill');
+
+      const isMySQL = state.engine === 'mysql';
+      const engineName = isMySQL ? 'MySQL' : 'ClickHouse';
+
+      if (state.mode === 'live') {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+        if (state.activeDb) resumeBtn.classList.remove('hidden');
+        wsBadge.textContent = engineName;
+        wsBadge.className = isMySQL
+          ? 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-mono font-semibold bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border border-indigo-500/20'
+          : 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-mono font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-300 border border-amber-500/20';
+        dialectPill.textContent = engineName;
+        drillEnginePill.textContent = engineName;
+        drillEnginePill.className = isMySQL
+          ? 'text-[11px] font-mono font-semibold px-2.5 py-0.5 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border border-indigo-500/20'
+          : 'text-[11px] font-mono font-semibold px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-300 border border-amber-500/20';
+        document.getElementById('mysql-card-status').textContent = isMySQL ? 'Connected' : 'MySQL';
+        document.getElementById('ch-card-status').textContent = !isMySQL ? 'Connected' : 'ClickHouse';
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-slate-400';
+        resumeBtn.classList.add('hidden');
+      }
+
+      const dashBadge = document.getElementById('nav-dash-count');
+      if (state.pinnedWidgets.length) {
+        dashBadge.textContent = state.pinnedWidgets.length;
+        dashBadge.classList.remove('hidden');
+      } else {
+        dashBadge.classList.add('hidden');
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // 3. CREDENTIALS MODAL & STEP 1 -> STEP 2 (DATABASE -> DRILL SELECTION)
+    // -----------------------------------------------------------------------
+    function loadSavedCreds() {
+      try {
+        const m = JSON.parse(localStorage.getItem('analytics_ai_cred_mysql') || 'null');
+        if (m) {
+          state.cred.mysql = { host: m.host || '127.0.0.1', port: m.port || '3306', user: m.user || 'root', pass: m.pass || '' };
+          document.getElementById('mysql-host').value = state.cred.mysql.host;
+          document.getElementById('mysql-port').value = state.cred.mysql.port;
+          document.getElementById('mysql-user').value = state.cred.mysql.user;
+          document.getElementById('mysql-pass').value = state.cred.mysql.pass;
+        }
+        const c = JSON.parse(localStorage.getItem('analytics_ai_cred_ch') || 'null');
+        if (c) {
+          state.cred.clickhouse = { user: c.user || 'default', pass: c.pass || '' };
+          document.getElementById('ch-user').value = state.cred.clickhouse.user;
+          document.getElementById('ch-pass').value = state.cred.clickhouse.pass;
+        }
+        const savedModel = localStorage.getItem('analytics_ai_ollama_model') || '';
+        if (savedModel) state.ollamaModel = savedModel;
+      } catch (e) {}
+      refreshOllamaModels(false);
+    }
+
+    function openCredModal(tab = null) {
+      switchCredTab(tab || state.engine || 'mysql');
+      document.getElementById('modal-error-box').classList.add('hidden');
+      document.getElementById('cred-modal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeCredModal() {
+      document.getElementById('cred-modal').classList.add('hidden');
+    }
+
+    function switchCredTab(tab) {
+      state.modalTab = tab;
+      document.getElementById('modal-form-mysql').classList.toggle('hidden', tab !== 'mysql');
+      document.getElementById('modal-form-clickhouse').classList.toggle('hidden', tab !== 'clickhouse');
+      document.getElementById('modal-error-box').classList.add('hidden');
+
+      const mTab = document.getElementById('modal-tab-mysql');
+      const cTab = document.getElementById('modal-tab-clickhouse');
+      if (tab === 'mysql') {
+        mTab.className = 'flex-1 py-2 rounded-xl text-xs font-semibold border border-indigo-500 bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 transition';
+        cTab.className = 'flex-1 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-borderSubtle text-slate-600 dark:text-zinc-400 transition';
+      } else {
+        cTab.className = 'flex-1 py-2 rounded-xl text-xs font-semibold border border-amber-500 bg-amber-500/10 text-amber-600 dark:text-amber-300 transition';
+        mTab.className = 'flex-1 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-borderSubtle text-slate-600 dark:text-zinc-400 transition';
+      }
+    }
+
+    function readCredsFromModal(engine) {
+      if (engine === 'mysql') {
+        const cred = {
+          host: document.getElementById('mysql-host').value.trim() || '127.0.0.1',
+          port: document.getElementById('mysql-port').value.trim() || '3306',
+          user: document.getElementById('mysql-user').value.trim() || 'root',
+          pass: document.getElementById('mysql-pass').value
+        };
+        state.cred.mysql = cred;
+        localStorage.setItem('analytics_ai_cred_mysql', JSON.stringify(cred));
+      } else {
+        const cred = {
+          user: document.getElementById('ch-user').value.trim() || 'default',
+          pass: document.getElementById('ch-pass').value
+        };
+        state.cred.clickhouse = cred;
+        localStorage.setItem('analytics_ai_cred_ch', JSON.stringify(cred));
+      }
+    }
+
+    async function fetchDrillsForEngine(engine) {
+      state.engine = engine;
+      const endpoint = engine === 'mysql'
+        ? `${BACKEND_BASE_URL}/databases`
+        : `${BACKEND_BASE_URL}/clickhouse/databases`;
+      const payload = engine === 'mysql' ? state.cred.mysql : state.cred.clickhouse;
+
+      let res;
+      try {
+        res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+      } catch (networkErr) {
+        throw new Error(`Cannot reach backend (${endpoint}). Ensure mysql_bridge.PY is running and refresh with Ctrl+F5.`);
+      }
+      const json = await res.json();
+      if (!res.ok || json.error) throw new Error(json.error || `Connection failed (HTTP ${res.status})`);
+      if (!json.databases?.length) throw new Error('Connected successfully, but no available drills were found.');
+
+      state.databases = json.databases;
+      state.mode = 'live';
+      populateDatabaseDropdown();
+      updateGlobalStatusUI();
+    }
+
+    async function selectDatabaseEngine(engine) {
+      const homeErr = document.getElementById('home-error-box');
+      const srcErr = document.getElementById('sources-error-box');
+      homeErr.classList.add('hidden');
+      srcErr.classList.add('hidden');
+
+      const lbl = document.getElementById(engine === 'mysql' ? 'mysql-btn-label' : 'ch-btn-label');
+      const origText = lbl ? lbl.textContent : '';
+      if (lbl) lbl.textContent = 'Connecting...';
+
+      try {
+        await fetchDrillsForEngine(engine);
+        renderDrillsGrid();
+        navigate('sources');
+      } catch (err) {
+        const msg = `${err.message}. Check your backend service or update credentials.`;
+        if (state.currentView === 'home') {
+          document.getElementById('home-error-text').textContent = msg;
+          homeErr.classList.remove('hidden');
+        } else {
+          document.getElementById('sources-error-text').textContent = msg;
+          srcErr.classList.remove('hidden');
+        }
+        openCredModal(engine);
+      } finally {
+        if (lbl) lbl.textContent = origText;
+      }
+    }
+
+    async function saveCredsAndConnect() {
+      const btn = document.getElementById('modal-save-connect-btn');
+      const txt = document.getElementById('modal-save-text');
+      const errBox = document.getElementById('modal-error-box');
+      errBox.classList.add('hidden');
+      btn.disabled = true;
+      txt.textContent = 'Loading Drills...';
+
+      try {
+        readCredsFromModal(state.modalTab);
+        await fetchDrillsForEngine(state.modalTab);
+        closeCredModal();
+        showToast(`Connected to ${state.modalTab === 'mysql' ? 'MySQL' : 'ClickHouse'}. Select a drill to continue.`, 'success');
+        renderDrillsGrid();
+        navigate('sources');
+      } catch (err) {
+        document.getElementById('modal-error-text').textContent = err.message;
+        errBox.classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+        txt.textContent = 'Save & Load Drills';
+      }
+    }
+
+    function renderDrillsGrid() {
+      const grid = document.getElementById('drills-grid');
+      if (!state.databases.length) {
+        grid.innerHTML = `<div class="col-span-full text-center py-10 text-xs text-slate-500">No drills available.</div>`;
+        return;
+      }
+      const isMySQL = state.engine === 'mysql';
+      grid.innerHTML = state.databases.map(db => {
+        const active = db === state.activeDb;
+        return `
+          <button onclick="selectDrill('${escapeHtml(db)}')" class="group text-left p-5 rounded-2xl bg-white/90 dark:bg-surface/90 border ${active ? 'border-indigo-500 ring-1 ring-indigo-500/40' : 'border-slate-200 dark:border-borderSubtle hover:border-indigo-500/60'} shadow-sm hover:shadow-md transition flex flex-col justify-between gap-4">
+            <div class="flex items-center justify-between">
+              <div class="w-10 h-10 rounded-xl ${isMySQL ? 'bg-indigo-500/10 text-indigo-500' : 'bg-amber-500/10 text-amber-500'} flex items-center justify-center">
+                <i data-lucide="layers" class="w-5 h-5"></i>
+              </div>
+              ${active ? '<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">Active</span>' : ''}
+            </div>
+            <div>
+              <div class="font-display text-base font-bold text-slate-900 dark:text-white group-hover:text-indigo-500 transition truncate">${escapeHtml(db)}</div>
+              <div class="text-[11px] text-slate-500 dark:text-zinc-400 mt-1">Click to open analytics workspace</div>
+            </div>
+          </button>
+        `;
+      }).join('');
+      lucide.createIcons();
+    }
+
+    // -----------------------------------------------------------------------
+    // 4. BACKGROUND DATABASE DISCOVERY (SILENT — NO RAW METADATA SHOWN)
+    // -----------------------------------------------------------------------
+    function populateDatabaseDropdown() {
+      const sel = document.getElementById('active-db-select');
+      sel.innerHTML = state.databases.map(db => `<option value="${escapeHtml(db)}">${escapeHtml(db)}</option>`).join('');
+      if (state.activeDb && state.databases.includes(state.activeDb)) {
+        sel.value = state.activeDb;
+      }
+    }
+
+    async function discoverDrillMetadataInBackground(db) {
+      const endpoint = state.engine === 'mysql'
+        ? `${BACKEND_BASE_URL}/schema`
+        : `${BACKEND_BASE_URL}/clickhouse/schema`;
+      const cred = state.engine === 'mysql' ? state.cred.mysql : state.cred.clickhouse;
+
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cred, database: db })
+      });
+      const json = await res.json();
+      if (!res.ok || json.error) throw new Error(json.error || `Discovery failed (HTTP ${res.status})`);
+
+      // Store internally for SQL generation only — do NOT expose raw schema in UI
+      state.schema = json.schema || {};
+      state.relationships = json.relationships || [];
+      state.views = json.views || [];
+      renderLiveSuggestions();
+    }
+
+    async function selectDrill(db) {
+      const loader = document.getElementById('drill-loading-banner');
+      const errBox = document.getElementById('sources-error-box');
+      errBox.classList.add('hidden');
+      loader.classList.remove('hidden');
+
+      try {
+        state.activeDb = db;
+        populateDatabaseDropdown();
+        await discoverDrillMetadataInBackground(db);
+        updateGlobalStatusUI();
+        navigate('workspace');
+      } catch (err) {
+        document.getElementById('sources-error-text').textContent = err.message;
+        errBox.classList.remove('hidden');
+      } finally {
+        loader.classList.add('hidden');
+      }
+    }
+
+    async function onDrillSwitched() {
+      const db = document.getElementById('active-db-select').value;
+      if (!db || state.mode !== 'live') return;
+      state.activeDb = db;
+      try {
+        await discoverDrillMetadataInBackground(db);
+        showToast(`Switched drill to ${db}.`, 'info');
+      } catch (err) {
+        showToast(`Could not load drill ${db}: ${err.message}`, 'error');
+      }
+    }
+
+    function renderLiveSuggestions() {
+      const tables = Object.keys(state.schema);
+      const wrap = document.getElementById('live-suggestions-wrap');
+      const list = document.getElementById('live-suggestions-list');
+      if (!tables.length) {
+        wrap.classList.add('hidden');
+        return;
+      }
+
+      // Prefer business tables over migration/log/temp tables
+      const preferredTable = tables.find(t => /(sale|order|invoice|booking|billing|vehicle|service|customer|lead|call)/i.test(t))
+        || tables.find(t => !/(migration|temp|tmp|log|audit|efmigrations)/i.test(t))
+        || tables[0];
+
+      const cols1 = (state.schema[preferredTable] || []).filter(c => !/(migration|guid|uuid|hash|token|password)/i.test(c.name));
+      const numCol = findBestMetricColumn(cols1, '');
+      const catCol = findColumnByKind(cols1, 'categorical');
+      const dateCol = findColumnByKind(cols1, 'date');
+      const suggestions = [];
+
+      if (dateCol && numCol) {
+        suggestions.push(`Total ${numCol.name.replace(/_/g, ' ')} from ${preferredTable} for past 3 years`);
+      } else if (catCol && numCol) {
+        suggestions.push(`Top 10 ${catCol.name.replace(/_/g, ' ')} by total ${numCol.name.replace(/_/g, ' ')} in ${preferredTable}`);
+      } else if (catCol) {
+        suggestions.push(`Count records in ${preferredTable} grouped by ${catCol.name.replace(/_/g, ' ')}`);
+      }
+
+      if (state.relationships.length) {
+        const rel = state.relationships[0];
+        suggestions.push(`Join ${rel.leftTable} and ${rel.rightTable} and show top 15 records`);
+      } else {
+        suggestions.push(`Show latest 15 records from ${preferredTable}`);
+      }
+
+      wrap.classList.remove('hidden');
+      list.innerHTML = '';
+      suggestions.slice(0, 3).forEach(s => {
+        const b = document.createElement('button');
+        b.className = 'text-left text-[11px] px-3 py-1.5 rounded-full bg-slate-50 dark:bg-obsidian hover:bg-indigo-50 dark:hover:bg-indigo-500/15 border border-slate-200 dark:border-borderSubtle text-slate-700 dark:text-zinc-300 hover:text-indigo-600 dark:hover:text-white transition';
+        b.textContent = s;
+        b.onclick = () => {
+          document.getElementById('requirement-input').value = s;
+          processRequirement();
+        };
+        list.appendChild(b);
+      });
+    }
+
+    // -----------------------------------------------------------------------
+    // 5. REQUIREMENT ANALYSIS & SQL GENERATION (GEMINI AI + SMART FALLBACK)
+    // -----------------------------------------------------------------------
+    const STOP_WORDS = new Set([
+      'the', 'for', 'and', 'with', 'from', 'show', 'give', 'get', 'list', 'find', 'all', 'total',
+      'sum', 'avg', 'average', 'count', 'how', 'many', 'past', 'last', 'this', 'next', 'year',
+      'years', 'month', 'months', 'day', 'days', 'top', 'bottom', 'by', 'per', 'each', 'group',
+      'grouped', 'where', 'over', 'above', 'below', 'between', 'trend', 'report', 'data', 'records',
+      'rows', 'table', 'database', 'me', 'us', 'please', 'can', 'you', 'what', 'which', 'are', 'is'
+    ]);
+
+    const DOMAIN_SYNONYMS = {
+      sales: ['sale', 'sales', 'invoice', 'billing', 'bill', 'order', 'booking', 'retail', 'delivery', 'revenue', 'amount', 'net_amount', 'grand_total', 'total_amount', 'price', 'value'],
+      revenue: ['revenue', 'sale', 'sales', 'invoice', 'billing', 'payment', 'amount', 'total_amount', 'net_amount', 'price'],
+      customer: ['customer', 'cust', 'client', 'buyer', 'account', 'contact', 'party'],
+      vehicle: ['vehicle', 'car', 'model', 'variant', 'vin', 'chassis', 'reg_no', 'registration'],
+      service: ['service', 'workshop', 'jobcard', 'job_card', 'ro', 'repair', 'maintenance'],
+      call: ['call', 'calling', 'telecaller', 'agent', 'disposition', 'followup', 'follow_up'],
+      employee: ['employee', 'emp', 'staff', 'agent', 'user', 'executive', 'advisor', 'salesperson'],
+      product: ['product', 'item', 'part', 'sku', 'accessory', 'model']
+    };
+
+    function isNumericType(t) { return /(INT|DEC|NUM|FLOAT|DOUBLE|REAL|MONEY)/i.test(t || ''); }
+    function isDateType(t) { return /(DATE|TIME|YEAR)/i.test(t || ''); }
+    function isIdColumn(name) { return /(^id$|_id$|^uuid$|^guid$|migration|code$|phone|mobile|pincode|zip|year$)/i.test(name || ''); }
+
+    function extractSearchTerms(requirement) {
+      const words = requirement.toLowerCase().replace(/[^a-z0-9_\s]/g, ' ').split(/\s+/).filter(w => w.length > 2 && !STOP_WORDS.has(w));
+      const expanded = new Set(words);
+      words.forEach(w => {
+        Object.entries(DOMAIN_SYNONYMS).forEach(([key, syns]) => {
+          if (w === key || w === key.replace(/s$/, '') || syns.includes(w)) {
+            syns.forEach(s => expanded.add(s));
+          }
+        });
+      });
+      return { raw: words, expanded: Array.from(expanded) };
+    }
+
+    function scoreTableForTerms(tableName, terms) {
+      let score = 0;
+      const tLower = tableName.toLowerCase();
+      if (/(migration|efmigrations|temp|tmp|backup)/i.test(tLower)) score -= 40;
+      if (/(stage\d*|staging|bkp|_old|_copy)/i.test(tLower)) score -= 40;
+
+      terms.raw.forEach(w => {
+        const wSing = w.replace(/s$/, '');
+        if (tLower === w || tLower === wSing) score += 20;
+        else if (tLower.includes(w) || (wSing.length > 2 && tLower.includes(wSing))) score += 12;
+      });
+      terms.expanded.forEach(s => {
+        if (tLower.includes(s)) score += 6;
+      });
+
+      (state.schema[tableName] || []).forEach(c => {
+        const cl = c.name.toLowerCase();
+        terms.raw.forEach(w => {
+          if (cl === w || cl.includes(w)) score += 5;
+        });
+        terms.expanded.forEach(s => {
+          if (cl.includes(s)) score += 2;
+        });
+      });
+      return score;
+    }
+
+    function findBestMetricColumn(cols, requirementLower) {
+      const wantsMoney = /(sale|sales|revenue|amount|price|cost|billing|invoice|spend|profit|income|value)/i.test(requirementLower || '');
+      const numericCols = cols.filter(c => isNumericType(c.type) && !isIdColumn(c.name) && !/(file|size|version|duration|tax|_?id$)/i.test(c.name));
+      if (wantsMoney) {
+        const moneyCol = numericCols.find(c => /(amount|revenue|price|total_amt|net_amt|grand_total|sale|bill|value|cost|paid)/i.test(c.name) && !/(time|duration|hold|wait|sec|min)/i.test(c.name));
+        return moneyCol; // no money column: count rows, never sum an unrelated number
+      }
+      return numericCols.find(c => !/(time|duration|hold|wait|flag|status|is_|has_)/i.test(c.name)) || numericCols[0];
+    }
+
+    function findColumnByKind(cols, kind) {
+      if (kind === 'numeric') return findBestMetricColumn(cols, '');
+      if (kind === 'date') return cols.find(c => isDateType(c.type)) || cols.find(c => /(date|created_at|updated_at|invoice_dt|bill_dt|sale_dt|timestamp)/i.test(c.name) && !/(hold_time|talk_time|wait_time|duration)/i.test(c.name));
+      if (kind === 'categorical') return cols.find(c => !isNumericType(c.type) && !isDateType(c.type) && !isIdColumn(c.name) && !/(desc|remark|note|address|url|path|json)/i.test(c.name)) || cols.find(c => !isIdColumn(c.name)) || cols[0];
+      return cols[0];
+    }
+
+    function findJoinBetween(tA, tB) {
+      // 1. Prefer real foreign-key relationships discovered in background
+      const fk = state.relationships.find(r =>
+        (r.leftTable === tA && r.rightTable === tB) || (r.leftTable === tB && r.rightTable === tA)
+      );
+      if (fk) {
+        return fk.leftTable === tA
+          ? { leftTable: tA, leftCol: fk.leftCol, rightTable: tB, rightCol: fk.rightCol, source: 'foreign key' }
+          : { leftTable: tA, leftCol: fk.rightCol, rightTable: tB, rightCol: fk.leftCol, source: 'foreign key' };
+      }
+      // 2. Fallback to specific matching foreign-key names (NEVER join unrelated tables on generic id = id)
+      const colsA = (state.schema[tA] || []).map(c => c.name);
+      const colsB = (state.schema[tB] || []).map(c => c.name);
+      const shared = colsA.find(c => colsB.includes(c) && /_id$/i.test(c) && c.toLowerCase() !== 'id');
+      if (shared) return { leftTable: tA, leftCol: shared, rightTable: tB, rightCol: shared, source: 'shared identifier' };
+      const singA = tA.replace(/s$/i, '') + '_id';
+      if (colsA.includes('id') && colsB.includes(singA)) return { leftTable: tA, leftCol: 'id', rightTable: tB, rightCol: singA, source: 'matching key' };
+      const singB = tB.replace(/s$/i, '') + '_id';
+      if (colsB.includes('id') && colsA.includes(singB)) return { leftTable: tA, leftCol: singB, rightTable: tB, rightCol: 'id', source: 'matching key' };
+      return null;
+    }
+
+    // e.g. column "workshop" or "workshop_id" -> table "workshop" with its id and name columns
+    function findNameLookup(colName, fromTable) {
+      const norm = s => s.toLowerCase().replace(/_/g, '');
+      const stem = norm(colName).replace(/id$/, '');
+      if (stem.length < 3) return null;
+      for (const [table, cols] of Object.entries(state.schema)) {
+        const t = norm(table);
+        if (table === fromTable || ![stem, `${stem}s`, `${stem}master`].includes(t)) continue;
+        const id = cols.find(c => ['id', `${stem}id`].includes(norm(c.name)));
+        const label = cols.find(c => [`${stem}name`, 'name'].includes(norm(c.name)));
+        if (id && label) return { table, idCol: id.name, nameCol: label.name };
+      }
+      return null;
+    }
+
+    function quoteIdent(name) {
+      return state.engine === 'mysql' ? `\`${name}\`` : name;
+    }
+
+    function toggleAiKeyBox() {
+      document.getElementById('ai-key-drawer').classList.toggle('hidden');
+      refreshOllamaModels(false);
+    }
+
+    async function refreshOllamaModels(notify = false) {
+      const dot = document.getElementById('ollama-status-dot');
+      const label = document.getElementById('ai-engine-label');
+      const sel = document.getElementById('ollama-model-select');
+      const help = document.getElementById('ollama-help-text');
+      try {
+        const res = await fetch(`${BACKEND_BASE_URL}/ai/models`);
+        const data = await res.json();
+        state.ollamaOnline = Boolean(data.online && data.models?.length);
+        state.ollamaModels = data.models || [];
+
+        if (state.ollamaOnline) {
+          if (!state.ollamaModels.includes(state.ollamaModel)) {
+            const preferred = state.ollamaModels.find(m => /coder|sql|qwen|llama|deepseek/i.test(m));
+            state.ollamaModel = preferred || state.ollamaModels[0];
+          }
+          sel.innerHTML = state.ollamaModels.map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join('');
+          sel.value = state.ollamaModel;
+          dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+          label.textContent = `Local AI · ${state.ollamaModel}`;
+          help.textContent = `Connected to local Ollama (${data.url}). ${state.ollamaModels.length} local model(s) ready.`;
+          if (notify) showToast(`Ollama online with ${state.ollamaModels.length} local model(s).`, 'success');
+        } else {
+          sel.innerHTML = `<option value="${escapeHtml(state.ollamaModel)}">${escapeHtml(state.ollamaModel)} (Not detected)</option>`;
+          dot.className = 'w-2 h-2 rounded-full bg-amber-500';
+          label.textContent = 'Local AI (Offline)';
+          help.innerHTML = `Ollama not detected on <code>127.0.0.1:11434</code>. Install Ollama and run <code class="px-1 py-0.5 rounded bg-slate-100 dark:bg-obsidian font-mono">ollama pull qwen2.5-coder:7b</code>.`;
+          if (notify) showToast('Ollama is not running locally yet.', 'info');
+        }
+      } catch (e) {
+        state.ollamaOnline = false;
+        if (dot) dot.className = 'w-2 h-2 rounded-full bg-slate-400';
+      }
+    }
+
+    function saveOllamaModel() {
+      const m = document.getElementById('ollama-model-select').value;
+      if (!m) return;
+      state.ollamaModel = m;
+      localStorage.setItem('analytics_ai_ollama_model', m);
+      document.getElementById('ai-engine-label').textContent = state.ollamaOnline ? `Local AI · ${m}` : 'Local AI (Offline)';
+      showToast(`Active local model set to ${m}.`, 'info');
+    }
+
+    async function processRequirement() {
+      const requirement = document.getElementById('requirement-input').value.trim();
+      if (!requirement) {
+        showToast('Enter your requirement first.', 'error');
+        return;
+      }
+      if (state.mode !== 'live' || !Object.keys(state.schema).length) {
+        showToast('Select a database and drill first.', 'error');
+        return;
+      }
+
+      const btn = document.getElementById('analyze-btn');
+      const txt = document.getElementById('analyze-btn-text');
+      btn.disabled = true;
+      txt.textContent = state.ollamaOnline ? `Thinking (${state.ollamaModel})...` : 'Generating SQL...';
+
+      try {
+        await refreshOllamaModels(false);
+        if (state.ollamaOnline) txt.textContent = `Thinking (${state.ollamaModel})...`;
+        let plan = null;
+        let usedLocalAI = false;
+
+        if (state.ollamaOnline) {
+          try {
+            plan = await generatePlanWithLocalAI(requirement);
+            usedLocalAI = Boolean(plan?.sql);
+          } catch (aiErr) {
+            showToast(`Local AI error: ${aiErr.message}. Using built-in matcher.`, 'info');
+          }
+        }
+
+        if (!plan || !plan.sql) {
+          plan = generatePlanFromBackgroundMetadata(requirement);
+        }
+
+        // Display generated SQL for review & editing (do NOT auto-execute before review)
+        document.getElementById('sql-editor').value = plan.sql;
+        document.getElementById('cfg-chart').value = plan.chartType || 'bar';
+        document.getElementById('query-error-box').classList.add('hidden');
+
+        state.pendingExplain = plan.explain;
+        state.pendingRequirement = requirement;
+        setExplainVisibility(false);
+
+        showToast(
+          usedLocalAI
+            ? `SQL by ${state.ollamaModel} (${plan.status}). Review and click Execute Query.`
+            : 'Local AI not used: this SQL is a keyword-match guess. Check it before executing.',
+          usedLocalAI ? 'success' : 'info'
+        );
+      } finally {
+        btn.disabled = false;
+        txt.textContent = 'Generate SQL';
+      }
+    }
+
+    async function generatePlanWithLocalAI(requirement) {
+      const res = await fetch(`${BACKEND_BASE_URL}/ai/generate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          engine: state.engine,
+          cred: state.cred[state.engine],
+          database: state.activeDb,
+          requirement,
+          schema: state.schema,
+          relationships: state.relationships,
+          views: state.views,
+          model: state.ollamaModel
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+      return data;
+    }
+
+    async function fixSqlWithLocalAI() {
+      if (!state.ollamaOnline) {
+        toggleAiKeyBox();
+        showToast('Start Ollama locally to use 1-click AI SQL repair.', 'info');
+        return;
+      }
+      const btn = document.getElementById('fix-ai-btn');
+      const brokenSql = document.getElementById('sql-editor').value.trim();
+      const errorMsg = document.getElementById('query-error-text').textContent.trim();
+      const requirement = state.pendingRequirement || document.getElementById('requirement-input').value.trim();
+
+      btn.disabled = true;
+      btn.textContent = 'Fixing...';
+      try {
+        const res = await fetch(`${BACKEND_BASE_URL}/ai/fix`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            engine: state.engine,
+            cred: state.cred[state.engine],
+            database: state.activeDb,
+            requirement,
+            sql: brokenSql,
+            error: errorMsg,
+            schema: state.schema,
+            relationships: state.relationships,
+            views: state.views,
+            model: state.ollamaModel
+          })
+        });
+        const data = await res.json();
+        if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+        document.getElementById('sql-editor').value = data.sql;
+        if (data.explain) state.pendingExplain = data.explain;
+        document.getElementById('query-error-box').classList.add('hidden');
+        showToast('SQL repaired by Local AI! Click Execute Query to re-run.', 'success');
+      } catch (err) {
+        showToast(`Could not repair SQL: ${err.message}`, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i data-lucide="wrench" class="w-3 h-3"></i><span>Fix with Local AI</span>';
+        lucide.createIcons();
+      }
+    }
+
+    function generatePlanFromBackgroundMetadata(requirement) {
+      const q = requirement.toLowerCase();
+      const allTables = Object.keys(state.schema);
+      const isMySQL = state.engine === 'mysql';
+      const terms = extractSearchTerms(requirement);
+
+      const scored = allTables
+        .map(t => ({ table: t, score: scoreTableForTerms(t, terms) }))
+        .sort((a, b) => b.score - a.score);
+
+      const primaryTable = scored[0]?.table || allTables[0];
+      const selectedTables = [primaryTable];
+      const joins = [];
+
+      // Only join a second table if it actually scored strongly AND has a real FK/entity key
+      const baseName = t => t.toLowerCase().replace(/_?(stage\d*|staging|backup|bkp|old|copy)$/, '');
+      if (/\bjoin\b/i.test(q) && scored.length > 1 && scored[1].score >= 8 && baseName(scored[1].table) !== baseName(primaryTable)) {
+        const joinInfo = findJoinBetween(primaryTable, scored[1].table);
+        if (joinInfo) {
+          selectedTables.push(scored[1].table);
+          joins.push(joinInfo);
+        }
+      }
+
+      const availableCols = selectedTables.flatMap(t => (state.schema[t] || []).map(c => ({ ...c, table: t })));
+      const limMatch = q.match(/\b(?:top|limit|first|last)\s+(\d+)\b/);
+      const limit = limMatch && !/\b(?:last|past)\s+\d+\s+(?:year|month|day)/i.test(q)
+        ? Math.min(500, Math.max(1, parseInt(limMatch[1], 10)))
+        : 50;
+
+      const wantsSum = /\b(sum|total|revenue|spend|sales|amount|billing)\b/.test(q)
+        && !/\bcount\b|\btotal (vehicles?|customers?|workshops?|calls?)\b/.test(q);
+      const wantsAvg = /\b(avg|average|mean)\b/.test(q);
+      const wantsCount = /\b(count|how many|number of|frequency|total (vehicles?|customers?|workshops?|calls?))\b/.test(q);
+      const wantsMax = /\b(max|maximum|highest)\b/.test(q);
+      const wantsMin = /\b(min|minimum|lowest)\b/.test(q);
+      const wantsMonthly = /\b(monthly|by month|per month|month wise)\b/.test(q);
+      const wantsYearly = /\b(yearly|annual|by year|per year|past\s+\d+\s+years?|last\s+\d+\s+years?)\b/.test(q);
+      const wantsTrend = wantsMonthly || wantsYearly || /\b(trend|over time)\b/.test(q);
+      const wantsGroup = wantsTrend || /\b(by|per|group|breakdown|each|based on)\b/.test(q);
+
+      const mentionedCols = availableCols.filter(c => {
+        const cl = c.name.toLowerCase();
+        return terms.raw.some(w => cl === w || cl.includes(w));
+      });
+
+      const numCol = mentionedCols.find(c => isNumericType(c.type) && !isIdColumn(c.name)) || findBestMetricColumn(availableCols, q);
+      const dateCol = mentionedCols.find(c => isDateType(c.type)) || findColumnByKind(availableCols, 'date');
+      // The column named after "by" / "based on" / "per" (or before "count") wins, even if it is an id
+      const groupWord = (q.match(/\b(?:by|based on|per)\s+([a-z_]+)/) || q.match(/\b([a-z_]+) count\b/) || [])[1];
+      const askedGroup = groupWord && groupWord.length > 2
+        ? availableCols.find(c => !isDateType(c.type) && c.name.toLowerCase().replace(/_/g, '').startsWith(groupWord.replace(/s$/, '')))
+        : null;
+      const catCol = askedGroup || mentionedCols.find(c => !isNumericType(c.type) && !isDateType(c.type) && !isIdColumn(c.name)) || findColumnByKind(availableCols, 'categorical');
+
+      const colRef = (c) => selectedTables.length > 1 ? `${quoteIdent(c.table)}.${quoteIdent(c.name)}` : quoteIdent(c.name);
+
+      // Build WHERE conditions (including date ranges like "past 3 years", "last 6 months", "this year")
+      const filters = [];
+      if (dateCol) {
+        const pastYears = q.match(/\b(?:past|last)\s+(\d+)\s+years?\b/);
+        const pastMonths = q.match(/\b(?:past|last)\s+(\d+)\s+months?\b/);
+        const pastDays = q.match(/\b(?:past|last)\s+(\d+)\s+days?\b/);
+        const exactYear = q.match(/\b(20\d{2})\b/);
+
+        if (pastYears) {
+          const n = parseInt(pastYears[1], 10);
+          filters.push(isMySQL
+            ? `${colRef(dateCol)} >= DATE_SUB(CURDATE(), INTERVAL ${n} YEAR)`
+            : `${colRef(dateCol)} >= today() - INTERVAL ${n} YEAR`);
+        } else if (pastMonths) {
+          const n = parseInt(pastMonths[1], 10);
+          filters.push(isMySQL
+            ? `${colRef(dateCol)} >= DATE_SUB(CURDATE(), INTERVAL ${n} MONTH)`
+            : `${colRef(dateCol)} >= today() - INTERVAL ${n} MONTH`);
+        } else if (pastDays) {
+          const n = parseInt(pastDays[1], 10);
+          filters.push(isMySQL
+            ? `${colRef(dateCol)} >= DATE_SUB(CURDATE(), INTERVAL ${n} DAY)`
+            : `${colRef(dateCol)} >= today() - INTERVAL ${n} DAY`);
+        } else if (/\bthis year\b/.test(q)) {
+          filters.push(isMySQL
+            ? `YEAR(${colRef(dateCol)}) = YEAR(CURDATE())`
+            : `toYear(${colRef(dateCol)}) = toYear(today())`);
+        } else if (/\blast year\b/.test(q)) {
+          filters.push(isMySQL
+            ? `YEAR(${colRef(dateCol)}) = YEAR(CURDATE()) - 1`
+            : `toYear(${colRef(dateCol)}) = toYear(today()) - 1`);
+        } else if (exactYear) {
+          filters.push(isMySQL
+            ? `YEAR(${colRef(dateCol)}) = ${exactYear[1]}`
+            : `toYear(${colRef(dateCol)}) = ${exactYear[1]}`);
+        }
+      }
+
+      // Named months, e.g. "june july aug"
+      const monthNames = ['jan(?:uary)?', 'feb(?:ruary)?', 'mar(?:ch)?', 'apr(?:il)?', 'may', 'june?', 'july?', 'aug(?:ust)?', 'sep(?:t(?:ember)?)?', 'oct(?:ober)?', 'nov(?:ember)?', 'dec(?:ember)?'];
+      const months = monthNames.map((m, i) => new RegExp(`\\b${m}\\b`).test(q) ? i + 1 : 0).filter(Boolean);
+      if (dateCol && months.length) {
+        filters.push(`${isMySQL ? 'MONTH' : 'toMonth'}(${colRef(dateCol)}) IN (${months.join(', ')})`);
+      }
+
+      const eqMatch = requirement.match(/\b([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*['"]?([a-zA-Z0-9_\-\s]+)['"]?/i);
+      if (eqMatch && availableCols.some(c => c.name.toLowerCase() === eqMatch[1].toLowerCase())) {
+        const colObj = availableCols.find(c => c.name.toLowerCase() === eqMatch[1].toLowerCase());
+        const val = eqMatch[2].trim();
+        filters.push(isNumericType(colObj.type) && !isNaN(Number(val)) ? `${colRef(colObj)} = ${val}` : `${colRef(colObj)} = '${val.replace(/'/g, "''")}'`);
+      } else {
+        const gtMatch = q.match(/\b(?:above|greater than|more than|over)\s+(\d+(?:\.\d+)?)\b/);
+        if (gtMatch && numCol) {
+          filters.push(`${colRef(numCol)} > ${gtMatch[1]}`);
+        }
+      }
+
+      const filter = filters.join('\n  AND ');
+      const fromClause = joins.length
+        ? `${quoteIdent(primaryTable)}\nINNER JOIN ${quoteIdent(joins[0].rightTable)} ON ${quoteIdent(joins[0].leftTable)}.${quoteIdent(joins[0].leftCol)} = ${quoteIdent(joins[0].rightTable)}.${quoteIdent(joins[0].rightCol)}`
+        : quoteIdent(primaryTable);
+
+      let selectCols = [];
+      let groupBy = '';
+      let orderBy = '';
+      let chartType = 'table';
+      let whatItDoes = '';
+      let businessLogic = '';
+      let tablesAndColumns = '';
+      let joinsAndCalculations = '';
+      let howToInterpret = '';
+
+      if (wantsTrend && dateCol) {
+        const periodExpr = wantsYearly
+          ? (isMySQL ? `YEAR(${colRef(dateCol)})` : `toYear(${colRef(dateCol)})`)
+          : (isMySQL ? `DATE_FORMAT(${colRef(dateCol)}, '%Y-%m')` : `formatDateTime(toStartOfMonth(${colRef(dateCol)}), '%Y-%m')`);
+        const periodAlias = wantsYearly ? 'sales_year' : 'period_month';
+        const metricAlias = numCol ? `total_${numCol.name.replace(/^total_/i, '')}` : 'record_count';
+        const metricExpr = numCol && (wantsSum || !wantsCount)
+          ? `${isMySQL ? 'ROUND(SUM(' : 'round(sum('}${colRef(numCol)}), 2) AS ${metricAlias}`
+          : `${isMySQL ? 'COUNT(*)' : 'count()'} AS record_count`;
+
+        selectCols = [`${periodExpr} AS ${periodAlias}`, metricExpr, `${isMySQL ? 'COUNT(*)' : 'count()'} AS record_count`];
+        if (metricExpr.includes('record_count')) selectCols.pop();
+        groupBy = periodAlias;
+        orderBy = `${periodAlias} ASC`;
+        chartType = wantsYearly ? 'bar' : 'line';
+        whatItDoes = `Tracks ${numCol ? numCol.name.replace(/_/g, ' ') : 'record volume'} grouped by ${wantsYearly ? 'year' : 'month'}.`;
+        businessLogic = `Groups matching records by ${wantsYearly ? 'calendar year' : 'calendar month'} using ${dateCol.name} and sorts chronologically.${filter ? ` Filters by: ${filter}.` : ''}`;
+        tablesAndColumns = `Selected "${selectedTables.join('" and "')}" using date column (${dateCol.name}) and metric (${numCol ? numCol.name : 'row count'}).`;
+        joinsAndCalculations = `${joins.length ? `Joined ${joins[0].leftTable} with ${joins[0].rightTable} on ${joins[0].leftCol} = ${joins[0].rightCol}. ` : ''}${filter ? `Applies WHERE ${filter}. ` : ''}Calculates ${numCol ? `SUM(${numCol.name})` : 'COUNT(*)'} per ${wantsYearly ? 'year' : 'month'}.`;
+        howToInterpret = `Compare each ${wantsYearly ? 'year' : 'month'} chronologically to see growth, peaks, or declines.`;
+      } else if ((wantsGroup || wantsSum || wantsAvg || wantsCount || wantsMax || wantsMin) && catCol && !(wantsCount && !wantsGroup) && (wantsGroup || !q.includes('preview'))) {
+        selectCols = [`${colRef(catCol)} AS ${catCol.name}`];
+        const calcParts = [];
+        if (wantsSum && numCol) {
+          const alias = `total_${numCol.name.replace(/^total_/i, '')}`;
+          selectCols.push(`${isMySQL ? 'ROUND(SUM(' : 'round(sum('}${colRef(numCol)}), 2) AS ${alias}`);
+          calcParts.push(`total ${numCol.name}`);
+        }
+        if (wantsAvg && numCol) { selectCols.push(`ROUND(${isMySQL ? 'AVG' : 'avg'}(${colRef(numCol)}), 2) AS avg_${numCol.name}`); calcParts.push(`average ${numCol.name}`); }
+        if (wantsMax && numCol) { selectCols.push(`${isMySQL ? 'MAX' : 'max'}(${colRef(numCol)}) AS max_${numCol.name}`); calcParts.push(`maximum ${numCol.name}`); }
+        if (wantsMin && numCol) { selectCols.push(`${isMySQL ? 'MIN' : 'min'}(${colRef(numCol)}) AS min_${numCol.name}`); calcParts.push(`minimum ${numCol.name}`); }
+        if (wantsCount || selectCols.length === 1) { selectCols.push(`${isMySQL ? 'COUNT(*)' : 'count()'} AS record_count`); calcParts.push('record count'); }
+
+        groupBy = colRef(catCol);
+        const primaryMetricAlias = selectCols[1].split(/\s+AS\s+/i)[1] || 'record_count';
+        orderBy = `${primaryMetricAlias} DESC`;
+        chartType = wantsCount && !wantsSum ? 'pie' : 'bar';
+        whatItDoes = `Summarizes ${calcParts.join(' and ')} broken down by ${catCol.name.replace(/_/g, ' ')}.`;
+        businessLogic = `Groups records by each unique ${catCol.name} and ranks them from highest to lowest ${primaryMetricAlias.replace(/_/g, ' ')}, returning up to ${limit} results.${filter ? ` Applies condition: ${filter}.` : ''}`;
+        tablesAndColumns = `Selected "${selectedTables.join('" and "')}" using ${catCol.name} as the grouping category and ${numCol ? numCol.name : 'row counts'} as the quantitative measure.`;
+        joinsAndCalculations = `${joins.length ? `Uses an INNER JOIN between ${joins[0].leftTable} and ${joins[0].rightTable} via ${joins[0].leftCol} = ${joins[0].rightCol} (${joins[0].source}). ` : ''}${filter ? `Filters with WHERE ${filter}. ` : ''}Aggregates with GROUP BY ${catCol.name} to compute ${calcParts.join(', ')}.`;
+        howToInterpret = `Each row represents one ${catCol.name.replace(/_/g, ' ')} category. Higher rows at the top are your top performers by ${primaryMetricAlias.replace(/_/g, ' ')}.`;
+      } else if (wantsCount && !wantsGroup) {
+        selectCols = [`${isMySQL ? 'COUNT(*)' : 'count()'} AS total_rows`];
+        chartType = 'table';
+        whatItDoes = `Counts the total number of matching records in ${primaryTable}.`;
+        businessLogic = `Evaluates every row in ${primaryTable}${filter ? ` where ${filter}` : ''} and returns a single total count.`;
+        tablesAndColumns = `Selected "${primaryTable}" because it directly matches your request.`;
+        joinsAndCalculations = `${filter ? `Applies filter WHERE ${filter}. ` : ''}Uses COUNT(*) to compute the total.`;
+        howToInterpret = `The single number returned is the exact live record count matching your criteria.`;
+      } else {
+        const previewCols = availableCols.slice(0, 6);
+        selectCols = previewCols.map(c => colRef(c));
+        if (numCol && /\b(top|highest|largest)\b/.test(q)) {
+          orderBy = `${colRef(numCol)} DESC`;
+          chartType = 'bar';
+        } else if (dateCol && /\b(recent|latest)\b/.test(q)) {
+          orderBy = `${colRef(dateCol)} DESC`;
+          chartType = 'table';
+        } else {
+          chartType = 'table';
+        }
+        whatItDoes = `Retrieves up to ${limit} detailed records from ${selectedTables.join(' and ')}.`;
+        businessLogic = `Fetches individual records${orderBy ? ` ordered by ${orderBy}` : ''}${filter ? ` matching ${filter}` : ''} for direct inspection.`;
+        tablesAndColumns = `Selected "${selectedTables.join('" and "')}" and key descriptive columns (${previewCols.map(c => c.name).join(', ')}).`;
+        joinsAndCalculations = `${joins.length ? `Combines ${joins[0].leftTable} and ${joins[0].rightTable} on ${joins[0].leftCol} = ${joins[0].rightCol}. ` : 'No joins required. '}${filter ? `Filters rows with WHERE ${filter}. ` : ''}No grouping or aggregation applied.`;
+        howToInterpret = `Each row is an individual live record from the database, capped at ${limit} rows for readability.`;
+      }
+
+      // Show names instead of ids when the grouping column points to a lookup table
+      let fromSql = fromClause;
+      const lookup = groupBy && catCol && !joins.length && groupBy === colRef(catCol) ? findNameLookup(catCol.name, primaryTable) : null;
+      if (lookup) {
+        const key = `${quoteIdent(primaryTable)}.${quoteIdent(catCol.name)}`;
+        const label = `${quoteIdent(lookup.table)}.${quoteIdent(lookup.nameCol)}`;
+        fromSql = `${fromClause}\nLEFT JOIN ${quoteIdent(lookup.table)} ON ${quoteIdent(lookup.table)}.${quoteIdent(lookup.idCol)} = ${key}`;
+        selectCols[0] = `${label} AS ${catCol.name.replace(/_?id$/i, '')}_name`;
+        groupBy = `${key}, ${label}`;
+      }
+
+      const sqlParts = [`SELECT ${selectCols.join(',\n       ')}`, `FROM ${fromSql}`];
+      if (filter) sqlParts.push(`WHERE ${filter}`);
+      if (groupBy) sqlParts.push(`GROUP BY ${groupBy}`);
+      if (orderBy) sqlParts.push(`ORDER BY ${orderBy}`);
+      if (limit && !/COUNT\(\*\)\s+AS\s+total_rows/i.test(selectCols[0])) sqlParts.push(`LIMIT ${limit}`);
+
+      return {
+        sql: sqlParts.join('\n') + ';',
+        chartType,
+        explain: { whatItDoes, businessLogic, tablesAndColumns, joinsAndCalculations, howToInterpret }
+      };
+    }
+
+    // -----------------------------------------------------------------------
+    // 6. LIVE SQL EXECUTION (USES EXISTING BACKEND CONFIGURATION)
+    // -----------------------------------------------------------------------
+    async function runLiveQuery(sql, database) {
+      if (state.engine === 'mysql') {
+        const res = await fetch(`${BACKEND_BASE_URL}/query`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ cred: state.cred.mysql, database, sql })
+        });
+        const json = await res.json();
+        if (!res.ok || json.error) throw new Error(json.error || `HTTP ${res.status}`);
+        return json.rows || [];
+      } else {
+        const dbScopedSql = sql.replace(/\bFROM\s+([a-zA-Z_][a-zA-Z0-9_]*)\b(?!\.)/i, `FROM ${database}.$1`);
+        const res = await fetch(`${BACKEND_BASE_URL}/clickhouse/query`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ cred: state.cred.clickhouse, database, sql: dbScopedSql })
+        });
+        const json = await res.json();
+        if (!res.ok || json.error) throw new Error(json.error || `HTTP ${res.status}`);
+        return json.rows || [];
+      }
+    }
+
+    async function executeCurrentSQL() {
+      const sql = document.getElementById('sql-editor').value.trim();
+      if (!sql) {
+        showToast('Generate or write a SQL query first.', 'error');
+        return;
+      }
+      if (state.mode !== 'live' || !state.activeDb) {
+        showToast('Select a database and drill first.', 'error');
+        return;
+      }
+
+      const errBox = document.getElementById('query-error-box');
+      errBox.classList.add('hidden');
+      const btn = document.getElementById('execute-btn');
+      const txt = document.getElementById('execute-btn-text');
+      btn.disabled = true;
+      txt.textContent = 'Executing...';
+      const t0 = performance.now();
+
+      try {
+        const rows = await runLiveQuery(sql, state.activeDb);
+        const timeMs = Math.max(5, Math.round(performance.now() - t0));
+
+        const resultObj = {
+          id: Date.now(),
+          timeLabel: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          requirement: state.pendingRequirement || document.getElementById('requirement-input').value.trim() || 'Custom SQL Query',
+          db: state.activeDb,
+          sql,
+          rows,
+          timeMs,
+          chartType: document.getElementById('cfg-chart').value,
+          explain: state.pendingExplain || {
+            whatItDoes: 'Runs your custom SQL query directly against the selected drill.',
+            businessLogic: 'Executes the exact SELECT, filter, and sorting logic written in the SQL editor.',
+            tablesAndColumns: 'Uses the tables and columns explicitly referenced in your SQL statement.',
+            joinsAndCalculations: 'Applies any joins, WHERE conditions, GROUP BY aggregations, or limits defined in the query.',
+            howToInterpret: 'Review the KPIs, chart, and rows returned to understand the live data.'
+          }
+        };
+
+        state.currentResult = resultObj;
+        state.sortState = { col: null, asc: true };
+        state.history = [resultObj, ...state.history.filter(h => h.sql !== sql)].slice(0, 10);
+
+        setExplainVisibility(false); // Keep hidden until user clicks Explain Result
+        renderWorkspaceResults();
+        renderRecentQueries();
+        showToast(`Executed successfully (${rows.length} rows in ${timeMs} ms).`, 'success');
+      } catch (err) {
+        document.getElementById('query-error-text').textContent = err.message;
+        errBox.classList.remove('hidden');
+        showToast('Query failed — see error details.', 'error');
+      } finally {
+        btn.disabled = false;
+        txt.textContent = 'Execute Query';
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // 7. WORKSPACE RESULTS RENDERING (KPIs, CHART, SORTABLE TABLE)
+    // -----------------------------------------------------------------------
+    function renderWorkspaceResults() {
+      const res = state.currentResult;
+      const empty = document.getElementById('results-empty-state');
+      const output = document.getElementById('live-output-container');
+      const kpiStrip = document.getElementById('kpi-strip');
+      const meta = document.getElementById('result-meta');
+
+      if (!res?.rows) return;
+
+      const engineLabel = state.engine === 'mysql' ? 'MySQL' : 'ClickHouse';
+      meta.textContent = `${engineLabel} · ${res.db} · ${res.rows.length} row(s) · ${res.timeMs} ms`;
+
+      if (!res.rows.length) {
+        empty.classList.remove('hidden');
+        empty.innerHTML = `
+          <i data-lucide="inbox" class="w-7 h-7 text-slate-400 mx-auto"></i>
+          <p class="text-xs text-slate-500 dark:text-zinc-400">Query executed successfully but returned 0 rows.</p>
+        `;
+        output.classList.add('hidden');
+        kpiStrip.classList.add('hidden');
+        lucide.createIcons();
+        return;
+      }
+
+      empty.classList.add('hidden');
+      output.classList.remove('hidden');
+      document.getElementById('table-search-input').value = '';
+
+      renderKPIs(res.rows, res.timeMs);
+      populateAxisSelectors(res.rows);
+      renderActiveChart();
+      renderLiveTable();
+      if (state.explainVisible) renderExplainContent();
+      lucide.createIcons();
+    }
+
+    function renderKPIs(rows, timeMs) {
+      const kpiStrip = document.getElementById('kpi-strip');
+      const cols = Object.keys(rows[0] || {});
+      const numericCol = cols.find(c => rows.some(r => typeof r[c] === 'number' || (r[c] !== null && r[c] !== '' && !isNaN(Number(r[c])))));
+
+      const cards = [
+        { label: 'Rows Returned', value: rows.length.toLocaleString() },
+        { label: 'Execution Time', value: `${timeMs} ms` }
+      ];
+
+      if (numericCol) {
+        const vals = rows.map(r => Number(r[numericCol])).filter(v => !isNaN(v));
+        if (vals.length) {
+          const sum = vals.reduce((a, b) => a + b, 0);
+          const avg = sum / vals.length;
+          cards.push({ label: `Total ${numericCol.replace(/_/g, ' ')}`, value: formatCompactNumber(sum) });
+          cards.push({ label: `Avg ${numericCol.replace(/_/g, ' ')}`, value: formatCompactNumber(avg) });
+        }
+      } else {
+        cards.push({ label: 'Columns', value: cols.length.toString() });
+        cards.push({ label: 'Active Drill', value: state.activeDb || '-' });
+      }
+
+      kpiStrip.innerHTML = cards.map(c => `
+        <div class="p-3 rounded-xl bg-slate-50 dark:bg-obsidian border border-slate-200 dark:border-borderSubtle">
+          <div class="text-[10px] font-medium uppercase tracking-wider text-slate-500 dark:text-zinc-400 truncate">${escapeHtml(c.label)}</div>
+          <div class="font-display text-lg font-bold text-slate-900 dark:text-white mt-0.5 truncate">${escapeHtml(c.value)}</div>
+        </div>
+      `).join('');
+      kpiStrip.classList.remove('hidden');
+    }
+
+    function formatCompactNumber(num) {
+      if (Math.abs(num) >= 1e9) return (num / 1e9).toFixed(2) + 'B';
+      if (Math.abs(num) >= 1e6) return (num / 1e6).toFixed(2) + 'M';
+      if (Math.abs(num) >= 1e3) return (num / 1e3).toFixed(1) + 'K';
+      return Number.isInteger(num) ? num.toLocaleString() : num.toFixed(2);
+    }
+
+    function populateAxisSelectors(rows) {
+      const cols = Object.keys(rows[0] || {});
+      const xSel = document.getElementById('axis-x-select');
+      const ySel = document.getElementById('axis-y-select');
+
+      xSel.innerHTML = cols.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+      ySel.innerHTML = cols.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+
+      const numCols = cols.filter(c => rows.some(r => r[c] !== null && r[c] !== '' && !isNaN(Number(r[c]))));
+      const catCols = cols.filter(c => !numCols.includes(c));
+
+      xSel.value = catCols[0] || cols[0] || '';
+      ySel.value = numCols[0] || cols[1] || cols[0] || '';
+    }
+
+    function onChartTypeChanged() {
+      if (state.currentResult) {
+        state.currentResult.chartType = document.getElementById('cfg-chart').value;
+        renderActiveChart();
+      }
+    }
+
+    function renderActiveChart() {
+      const res = state.currentResult;
+      const chartCard = document.getElementById('chart-card');
+      const chartType = document.getElementById('cfg-chart').value;
+
+      if (state.chartInstance) {
+        state.chartInstance.destroy();
+        state.chartInstance = null;
+      }
+
+      if (!res?.rows?.length || chartType === 'table') {
+        chartCard.classList.add('hidden');
+        return;
+      }
+
+      const xCol = document.getElementById('axis-x-select').value;
+      const yCol = document.getElementById('axis-y-select').value;
+      if (!xCol || !yCol) {
+        chartCard.classList.add('hidden');
+        return;
+      }
+
+      const slice = res.rows.slice(0, 25);
+      const labels = slice.map(r => String(r[xCol] ?? 'NULL'));
+      const values = slice.map(r => Number(r[yCol]) || 0);
+
+      chartCard.classList.remove('hidden');
+      const ctx = document.getElementById('live-chart-canvas').getContext('2d');
+      state.chartInstance = createChartInstance(ctx, chartType, labels, values, yCol);
+    }
+
+    function createChartInstance(ctx, type, labels, values, yLabel) {
+      const isDark = document.documentElement.classList.contains('dark');
+      const textColor = isDark ? '#a1a1aa' : '#475569';
+      const gridColor = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.08)';
+      const palette = ['#6366f1', '#8b5cf6', '#06b6d4', '#10b981', '#f59e0b', '#ec4899', '#3b82f6', '#14b8a6'];
+
+      return new Chart(ctx, {
+        type: type === 'pie' ? 'doughnut' : type,
+        data: {
+          labels,
+          datasets: [{
+            label: yLabel,
+            data: values,
+            backgroundColor: type === 'pie' ? palette : 'rgba(99, 102, 241, 0.75)',
+            borderColor: type === 'pie' ? (isDark ? '#111117' : '#ffffff') : '#6366f1',
+            borderWidth: type === 'line' ? 2.5 : 1.5,
+            borderRadius: type === 'bar' ? 6 : 0,
+            tension: 0.35,
+            fill: type === 'line'
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: type === 'pie', labels: { color: textColor, font: { size: 11 } } }
+          },
+          scales: type === 'pie' ? {} : {
+            x: { ticks: { color: textColor, maxRotation: 40, font: { size: 11 } }, grid: { display: false } },
+            y: { ticks: { color: textColor, font: { size: 11 } }, grid: { color: gridColor } }
+          }
+        }
+      });
+    }
+
+    function sortByColumn(col) {
+      if (state.sortState.col === col) {
+        state.sortState.asc = !state.sortState.asc;
+      } else {
+        state.sortState = { col, asc: true };
+      }
+      renderLiveTable();
+    }
+
+    function renderLiveTable() {
+      const res = state.currentResult;
+      const thead = document.getElementById('results-thead');
+      const tbody = document.getElementById('results-tbody');
+      if (!res?.rows?.length) return;
+
+      const cols = Object.keys(res.rows[0]);
+      const term = (document.getElementById('table-search-input').value || '').trim().toLowerCase();
+
+      let rows = res.rows.filter(r =>
+        !term || cols.some(c => String(r[c] ?? '').toLowerCase().includes(term))
+      );
+
+      if (state.sortState.col) {
+        const { col, asc } = state.sortState;
+        rows = [...rows].sort((a, b) => {
+          const va = a[col], vb = b[col];
+          if (va === vb) return 0;
+          if (va == null) return 1;
+          if (vb == null) return -1;
+          const na = Number(va), nb = Number(vb);
+          if (!isNaN(na) && !isNaN(nb)) return asc ? na - nb : nb - na;
+          return asc ? String(va).localeCompare(String(vb)) : String(vb).localeCompare(String(va));
+        });
+      }
+
+      thead.innerHTML = `<tr>${cols.map(c => {
+        const indicator = state.sortState.col === c ? (state.sortState.asc ? ' ↑' : ' ↓') : '';
+        return `<th onclick="sortByColumn('${escapeHtml(c)}')" class="px-3.5 py-2.5 font-mono text-[11px] font-semibold uppercase tracking-wider cursor-pointer hover:text-indigo-500 select-none whitespace-nowrap">${escapeHtml(c)}${indicator}</th>`;
+      }).join('')}</tr>`;
+
+      tbody.innerHTML = rows.map(r => `
+        <tr class="hover:bg-slate-50 dark:hover:bg-surfaceHover/60 transition">
+          ${cols.map(c => {
+            const v = r[c];
+            const display = v === null || v === undefined ? '<span class="text-slate-400 italic">NULL</span>' : escapeHtml(String(v));
+            return `<td class="px-3.5 py-2 font-mono text-[11px] whitespace-nowrap">${display}</td>`;
+          }).join('')}
+        </tr>
+      `).join('');
+    }
+
+    // -----------------------------------------------------------------------
+    // 8. ON-DEMAND EXPLAIN RESULT
+    // -----------------------------------------------------------------------
+    function setExplainVisibility(visible) {
+      state.explainVisible = visible;
+      document.getElementById('explain-panel').classList.toggle('hidden', !visible);
+    }
+
+    function toggleExplainPanel() {
+      if (!state.currentResult && !state.pendingExplain) {
+        showToast('Generate or execute a query first to explain the result.', 'info');
+        return;
+      }
+      const next = !state.explainVisible;
+      setExplainVisibility(next);
+      if (next) renderExplainContent();
+    }
+
+    function renderExplainContent() {
+      const container = document.getElementById('explain-content');
+      const exp = state.currentResult?.explain || state.pendingExplain;
+      if (!exp) return;
+
+      const sections = [
+        { title: 'What This Query Does', body: exp.whatItDoes },
+        { title: 'Business Logic & Conditions', body: exp.businessLogic },
+        { title: 'Why These Tables & Columns', body: exp.tablesAndColumns },
+        { title: 'Joins, Filters & Calculations', body: exp.joinsAndCalculations },
+        { title: 'How to Interpret the Result', body: exp.howToInterpret, full: true }
+      ];
+
+      container.innerHTML = sections.map(s => `
+        <div class="${s.full ? 'md:col-span-2' : ''} p-3 rounded-xl bg-white/80 dark:bg-obsidian/80 border border-indigo-200/70 dark:border-indigo-500/20">
+          <div class="font-semibold text-indigo-700 dark:text-indigo-300 mb-1">${escapeHtml(s.title)}</div>
+          <p class="text-slate-700 dark:text-zinc-300 leading-relaxed">${escapeHtml(s.body || 'No details available.')}</p>
+        </div>
+      `).join('');
+    }
+
+    // -----------------------------------------------------------------------
+    // 9. RECENT QUERIES, CSV EXPORT, COPY SQL, DASHBOARDS
+    // -----------------------------------------------------------------------
+    function renderRecentQueries() {
+      const list = document.getElementById('recent-queries-list');
+      if (!state.history.length) {
+        list.innerHTML = `<p class="text-xs text-slate-400 dark:text-zinc-500 py-4 text-center">Executed queries will appear here.</p>`;
+        return;
+      }
+      list.innerHTML = state.history.map(h => `
+        <button onclick="loadHistoryItem(${h.id})" class="w-full text-left p-3 rounded-xl bg-slate-50 dark:bg-obsidian hover:bg-indigo-50 dark:hover:bg-indigo-500/10 border border-slate-200 dark:border-borderSubtle transition space-y-1">
+          <div class="text-xs font-medium text-slate-800 dark:text-zinc-200 line-clamp-2">${escapeHtml(h.requirement)}</div>
+          <div class="flex items-center justify-between text-[10px] font-mono text-slate-400 dark:text-zinc-500">
+            <span>${escapeHtml(h.db)} · ${h.rows.length} rows</span>
+            <span>${escapeHtml(h.timeLabel)}</span>
+          </div>
+        </button>
+      `).join('');
+    }
+
+    function loadHistoryItem(id) {
+      const item = state.history.find(h => h.id === id);
+      if (!item) return;
+      state.currentResult = item;
+      state.pendingExplain = item.explain;
+      state.pendingRequirement = item.requirement;
+      document.getElementById('requirement-input').value = item.requirement;
+      document.getElementById('sql-editor').value = item.sql;
+      document.getElementById('cfg-chart').value = item.chartType || 'bar';
+      setExplainVisibility(false);
+      renderWorkspaceResults();
+    }
+
+    function copySQL() {
+      const sql = document.getElementById('sql-editor').value.trim();
+      if (!sql) return showToast('No SQL to copy.', 'info');
+      const done = () => showToast('SQL copied to clipboard.', 'success');
+      // navigator.clipboard only exists on https or localhost, not on http://<LAN IP>
+      const fallback = () => {
+        const box = document.getElementById('sql-editor');
+        box.focus();
+        box.select();
+        if (document.execCommand('copy')) done();
+        else showToast('Press Ctrl+C to copy the selected SQL.', 'info');
+      };
+      if (window.isSecureContext && navigator.clipboard) navigator.clipboard.writeText(sql).then(done, fallback);
+      else fallback();
+    }
+
+    function downloadCSV() {
+      const rows = state.currentResult?.rows;
+      if (!rows?.length) return showToast('Execute a query first to export CSV.', 'info');
+      const cols = Object.keys(rows[0]);
+      const csv = [
+        cols.join(','),
+        ...rows.map(r => cols.map(c => `"${String(r[c] ?? '').replace(/"/g, '""')}"`).join(','))
+      ].join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `${state.activeDb || 'analytics'}_result.csv`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    }
+
+    function pinToDashboard() {
+      const res = state.currentResult;
+      if (!res?.rows?.length) return showToast('Execute a query with results before pinning.', 'info');
+
+      const xCol = document.getElementById('axis-x-select').value;
+      const yCol = document.getElementById('axis-y-select').value;
+      const widget = {
+        id: Date.now(),
+        title: res.requirement,
+        db: res.db,
+        engine: state.engine,
+        sql: res.sql,
+        chartType: document.getElementById('cfg-chart').value,
+        xCol,
+        yCol,
+        rows: res.rows,
+        updatedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      };
+
+      state.pinnedWidgets.unshift(widget);
+      updateGlobalStatusUI();
+      showToast('Added to Dashboards!', 'success');
+    }
+
+    function deleteDashboardWidget(id) {
+      state.pinnedWidgets = state.pinnedWidgets.filter(w => w.id !== id);
+      updateGlobalStatusUI();
+      renderDashboardsPage();
+    }
+
+    async function refreshAllDashboardWidgets() {
+      if (!state.pinnedWidgets.length) return;
+      const btn = document.getElementById('refresh-all-dash-btn');
+      btn.disabled = true;
+      let updated = 0;
+      for (const w of state.pinnedWidgets) {
+        try {
+          const rows = await runLiveQuery(w.sql, w.db);
+          w.rows = rows;
+          w.updatedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          updated++;
+        } catch (e) {}
+      }
+      btn.disabled = false;
+      renderDashboardsPage();
+      showToast(`Refreshed ${updated} dashboard widget(s) from live data.`, 'success');
+    }
+
+    function renderDashboardsPage() {
+      const empty = document.getElementById('dashboards-empty');
+      const grid = document.getElementById('dashboards-grid');
+      const refreshBtn = document.getElementById('refresh-all-dash-btn');
+
+      state.pinnedCharts.forEach(c => c.destroy());
+      state.pinnedCharts = [];
+
+      if (!state.pinnedWidgets.length) {
+        empty.classList.remove('hidden');
+        grid.classList.add('hidden');
+        refreshBtn.classList.add('hidden');
+        return;
+      }
+
+      empty.classList.add('hidden');
+      grid.classList.remove('hidden');
+      refreshBtn.classList.remove('hidden');
+
+      grid.innerHTML = state.pinnedWidgets.map(w => `
+        <div class="bg-white dark:bg-surface border border-slate-200 dark:border-borderSubtle rounded-2xl p-5 shadow-sm space-y-3">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <h4 class="font-display text-sm font-bold text-slate-900 dark:text-white">${escapeHtml(w.title)}</h4>
+              <p class="text-[11px] font-mono text-slate-500 dark:text-zinc-400 mt-0.5">${escapeHtml(w.db)} · ${w.rows.length} rows · Updated ${escapeHtml(w.updatedAt)}</p>
+            </div>
+            <button onclick="deleteDashboardWidget(${w.id})" class="p-1.5 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-500/10 transition" title="Remove widget">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+          ${w.chartType !== 'table' && w.rows.length ? `
+            <div class="relative w-full h-56">
+              <canvas id="dash-canvas-${w.id}"></canvas>
+            </div>
+          ` : renderMiniTableHtml(w.rows)}
+        </div>
+      `).join('');
+
+      state.pinnedWidgets.forEach(w => {
+        if (w.chartType !== 'table' && w.rows.length) {
+          const canvas = document.getElementById(`dash-canvas-${w.id}`);
+          if (canvas) {
+            const slice = w.rows.slice(0, 20);
+            const cols = Object.keys(slice[0] || {});
+            const xKey = w.xCol || cols[0];
+            const yKey = w.yCol || cols[1] || cols[0];
+            const chart = createChartInstance(
+              canvas.getContext('2d'),
+              w.chartType,
+              slice.map(r => String(r[xKey] ?? 'NULL')),
+              slice.map(r => Number(r[yKey]) || 0),
+              yKey
+            );
+            state.pinnedCharts.push(chart);
+          }
+        }
+      });
+
+      lucide.createIcons();
+    }
+
+    function renderMiniTableHtml(rows) {
+      if (!rows?.length) return `<p class="text-xs text-slate-400">No rows returned.</p>`;
+      const cols = Object.keys(rows[0]).slice(0, 5);
+      return `
+        <div class="overflow-x-auto max-h-56 border border-slate-200 dark:border-borderSubtle rounded-xl">
+          <table class="w-full text-left text-[11px] font-mono">
+            <thead class="bg-slate-100 dark:bg-zinc-900">
+              <tr>${cols.map(c => `<th class="px-3 py-2 font-semibold">${escapeHtml(c)}</th>`).join('')}</tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200/70 dark:divide-borderSubtle/60">
+              ${rows.slice(0, 8).map(r => `<tr>${cols.map(c => `<td class="px-3 py-1.5 whitespace-nowrap">${escapeHtml(String(r[c] ?? 'NULL'))}</td>`).join('')}</tr>`).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    // -----------------------------------------------------------------------
+    // 10. VOICE-TO-QUERY & UTILITIES
+    // -----------------------------------------------------------------------
+    function toggleVoiceInput() {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) {
+        showToast('Voice-to-Query is not supported in this browser.', 'error');
+        return;
+      }
+
+      const btn = document.getElementById('voice-btn');
+      if (state.isListening && state.recognition) {
+        state.recognition.stop();
+        return;
+      }
+
+      const recognition = new SpeechRecognition();
+      recognition.lang = 'en-US';
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+
+      recognition.onstart = () => {
+        state.isListening = true;
+        btn.classList.add('mic-listening');
+        showToast('Listening... speak your analytics requirement.', 'info');
+      };
+      recognition.onresult = (event) => {
+        const transcript = event.results[0][0].transcript;
+        document.getElementById('requirement-input').value = transcript;
+        showToast('Voice captured! Click Generate SQL to proceed.', 'success');
+      };
+      recognition.onerror = () => {
+        showToast('Could not capture voice input. Check microphone permissions.', 'error');
+      };
+      recognition.onend = () => {
+        state.isListening = false;
+        btn.classList.remove('mic-listening');
+      };
+
+      state.recognition = recognition;
+      recognition.start();
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const colors = {
+        success: 'bg-emerald-600 text-white',
+        error: 'bg-red-600 text-white',
+        info: 'bg-slate-900 dark:bg-zinc-800 text-white border border-slate-700'
+      };
+      el.className = `pointer-events-auto px-4 py-2.5 rounded-xl shadow-lg text-xs font-medium fade-in ${colors[type] || colors.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => el.remove(), 3500);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    // -----------------------------------------------------------------------
+    // 11. INITIALIZATION
+    // -----------------------------------------------------------------------
+    document.addEventListener('DOMContentLoaded', () => {
+      initTheme();
+      loadSavedCreds();
+      updateGlobalStatusUI();
+      navigate('home');
+
+      const reqInput = document.getElementById('requirement-input');
+      if (reqInput) {
+        reqInput.addEventListener('keydown', (e) => {
+          if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+            e.preventDefault();
+            processRequirement();
+          }
+        });
+      }
+
+      lucide.createIcons();
+    });
+  </script>
+</body>
+</html>
